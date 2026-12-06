@@ -102,6 +102,8 @@ The script is followed exactly: which scenes exist, their order, who says what, 
 
 The first three seconds: my hand does the thing that cannot be undone and someone is already reacting to it. The premise is on screen from the first frame.
 
+**A cold open never replays.** A film may open on a moment taken out of order, but that footage does not come back later in the cut: a replay reads as the video restarting, and it shows any drift in a face twice (DEVELOP.md section 6, "A cold open never replays"). `film.py check` refuses two shots that play the same take (`take`), and `script-check` refuses an exchange of two lines heard in two scenes.
+
 ### Something new every ten seconds
 
 A new place, person or thing to look at every 9 to 12 seconds. A shot that runs 15 seconds needs a second thing to look at inside it: a prop changing hands, someone in the background, a turn to another part of the room.

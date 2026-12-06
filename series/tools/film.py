@@ -553,6 +553,14 @@ def cmd_check(film):
         print("film.json: \"titles\" must stay %s: the title and date-line timings are locked for the series (series/text-styles.json)" % want)
         drift.append("titles")
     rc = rc or (1 if drift else 0)
+    played = {}                                         # a cold open never replays: one take, one place in the cut
+    for _, sh, _ in film.shots():
+        take = sh.get("take", sh["id"])
+        if take in played:
+            print("%s plays the same footage as %s (%s.mp4): a cold open uses footage that does not come back later; give the "
+                  "opening its own shot, or drop it (series/FORMAT.md, \"The hook\")" % (sh["id"], played[take], take))
+            rc = 1
+        played.setdefault(take, sh["id"])
     lengths = [sh["seconds"] for _, sh, _ in film.shots()]
     print("shots run %d to %d s, %.1f s on average (the rule: %s)"
           % (min(lengths), max(lengths), sum(lengths) / float(len(lengths)),

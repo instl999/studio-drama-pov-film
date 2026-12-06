@@ -182,6 +182,8 @@ else:
     with open(state_path, "w", encoding="utf-8") as handle:
         handle.write(kept)
 save(os.path.join(proj, "film.json"), film)
+variant(lambda d: d["scenes"][0]["shots"][0].update(take="S06"),
+        "S06 plays the same footage as S01 (S06.mp4)", "a cold open that replays a later take is refused")
 variant(lambda d: d["scenes"][0]["shots"][0].update(match_from="S03"), "must name an earlier shot", "match_from must name an earlier shot")
 variant(lambda d: d["scenes"][0]["shots"][0].update(props=["旧尺子"]), "prop 旧尺子 is not in", "a shot naming an unknown prop fails")
 variant(lambda d: d.update(props={"旧尺子": {"image": "cast/旧尺子.png"}}), "needs a \"body\"", "a prop still to be drawn needs a body")

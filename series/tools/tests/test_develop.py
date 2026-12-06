@@ -69,6 +69,16 @@ try:
     rc, out = run("script-check", quiet)
     check("script-check notes three action lines in a row with nothing said, once, and a script under 132 spoken characters a minute",
           out.count("action lines in a row") == 1 and "spoken characters a minute" in out, out)
+    cold = os.path.join(work, "cold.txt")
+    with open(cold, "w", encoding="utf-8") as handle:
+        handle.write("片头：假如你 / 回到那天：\n集：E01\n\n"
+                     "画面一：（2006年）\n地点：工地，日\n出场：陈工\n△ 陈工冲过来。\n陈工：别乱动！\n陈工：那是施工图！\n\n"
+                     "画面二：（2006年）\n地点：工地，日\n出场：老王\n△ 主人公的手搬起砖。\n老王：一天四十。\n老王：干不动就滚。\n\n"
+                     "画面三：（2006年）\n地点：工地，日\n出场：陈工\n△ 主人公的手拿起图纸。\n陈工：别乱动！\n陈工：那是施工图！\n\n"
+                     "画面四：（2026年）\n地点：楼顶，傍晚\n出场：老王\n△ 主人公的手递出安全帽。\n我：一天四十。\n老王：你是那个十六的？\n")
+    rc, out = run("script-check", cold)
+    check("a cold open that replays later is refused, once; one line echoed later is not",
+          rc != 0 and out.count("play the same exchange") == 1 and "画面一 and 画面三" in out and "画面二 and 画面四" not in out, out)
     t = os.path.join(work, "t")
     rc, out = run("develop", t, "假如你16岁在工地搬砖", "--test", "refs-tighten blind test, film A")
     brief = open(os.path.join(t, "story", "brief.md"), encoding="utf-8").read() if rc == 0 else ""

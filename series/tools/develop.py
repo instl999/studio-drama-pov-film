@@ -230,6 +230,20 @@ def check_script(path, quiet=False, camera="first"):
             warnings.append("%s: %d action lines in a row with nothing said, about %.0f s of silence; the cut that won "
                             "keep-watching had no silence over %.1f s: put a line between them, or cut one" % (
                                 where, longest, longest * ACTION_SECONDS, LONGEST_SILENCE))
+    said = [(sc["title"], re.sub(r"\W", "", line)) for sc in scenes for _, line in sc["lines"]]
+    replayed = set()
+    for i in range(len(said) - 1):                      # a cold open never replays: two lines in a row heard twice
+        pair = (said[i][1], said[i + 1][1])
+        if not all(pair) or said[i][0] != said[i + 1][0]:
+            continue
+        for j in range(i + 2, len(said) - 1):
+            if (said[j][1], said[j + 1][1]) == pair and said[j][0] == said[j + 1][0] and said[j][0] != said[i][0] \
+                    and (said[i][0], said[j][0]) not in replayed:
+                replayed.add((said[i][0], said[j][0]))
+                errors.append("%s and %s play the same exchange (%s / %s): a cold open uses a moment that does not come back "
+                              "later; open on something the film never repeats, or drop the cold open (one line echoed later is "
+                              "fine)" % (said[i][0], said[j][0], pair[0], pair[1]))
+                break
     if camera == "first" and spoken_total and lead_total > 0.35 * spoken_total:
         warnings.append("the protagonist says %d%% of all words; in first person he speaks little and others talk at him" % round(100.0 * lead_total / spoken_total))
     actions = len(re.findall(r"(?m)^\s*[△▲]", text))
