@@ -268,13 +268,17 @@ class Film:
                 if "hold" in sh and sh["hold"] not in ("head", "tail", "both"):
                     out.append("%s: \"hold\" is head, tail or both (the silent picture kept before the first word or after the last)" % sid)
                 if "cut" in sh:                         # a post-only in/out point on the take, in its own seconds
-                    cut = sh["cut"]
-                    ok = isinstance(cut, list) and len(cut) == 2 and isinstance(cut[0], (int, float)) and 0 <= cut[0] < (secs or 0) \
-                        and (cut[1] is None or (isinstance(cut[1], (int, float)) and cut[0] + 1.5 <= cut[1] <= (secs or 0) + 1)) \
-                        and isinstance(sh.get("cut_why"), str) and sh["cut_why"].strip()
+                    pieces = cut_pieces(sh)
+                    num = (int, float)
+                    ok = bool(pieces) and isinstance(sh.get("cut_why"), str) and bool(sh["cut_why"].strip())
+                    for k, (a, b) in enumerate(pieces or []):
+                        last = k + 1 == len(pieces)
+                        ok = ok and isinstance(a, num) and 0 <= a < (secs or 0) and (b is None and last or isinstance(b, num) and
+                             a + (1.5 if len(pieces) == 1 else 0.5) <= b <= (secs or 0) + 1) and (k == 0 or a >= pieces[k - 1][1])
                     if not ok:
                         out.append("%s: \"cut\" is [in, out] in the take's seconds (out may be null for the end, at least 1.5 s kept), "
-                                   "with \"cut_why\" saying what it cuts away" % sid)
+                                   "or a list of such pieces in order ([[0.4, 1.6], [4.4, null]], each at least 0.5 s), with "
+                                   "\"cut_why\" saying what it cuts away" % sid)
                 for alias, look in sh.get("people", {}).items():
                     if alias not in d["people"]:
                         out.append("%s: %r is not in people" % (sid, alias))
@@ -1370,11 +1374,20 @@ def cmd_upscale(film, run):
     return 0
 
 
+def cut_pieces(sh):
+    """A shot's "cut" as a list of [in, out] pieces of its take: [in, out] is one piece, [[a, b], [c, d]] several (a dead
+    hold inside the take dropped). -> None when the shot has no usable cut."""
+    cut = sh.get("cut")
+    if not isinstance(cut, list) or not cut:
+        return None
+    pieces = cut if isinstance(cut[0], list) else [cut]
+    return pieces if all(isinstance(p, list) and len(p) == 2 for p in pieces) else None
+
+
 def cut_out(film, sid):
-    """The out-point of a shot's "cut", or None when the take plays to its end."""
+    """The out-point of a shot's "cut" (its last piece), or None when the take plays to its end."""
     sh = next((s for _, s, _ in film.shots() if s["id"] == sid), {})
-    cut = sh.get("cut") or [0, None]
-    return cut[1]
+    return (cut_pieces(sh) or [[0, None]])[-1][1]
 
 
 def last_frame(film, sid):
@@ -1607,7 +1620,7 @@ def trim_rule(film, shots, i):
 def build_plan(film, final, out_name=None):
     d, ep = film.d, film.episode
     shots = film.shots()
-    items = []
+    items, first_item = [], {}
     narrate = not film.wide or d.get("narration_lines") is True        # 16:9 films draw no narration lines unless asked
     sfx_dir, missing_sfx = film.path("post", d["sfx_dir"]) if d.get("sfx_dir") else env.sfx(), []
     for i, (sc, sh, _) in enumerate(shots):
@@ -1617,8 +1630,9 @@ def build_plan(film, final, out_name=None):
         trim = trim_rule(film, shots, i)
         if trim:
             item["trim_silence"] = trim
-        if sh.get("cut"):                               # a fixed in/out point (a fault cut away), before the silence rule
-            item["trim"] = list(sh["cut"])
+        pieces = cut_pieces(sh) or []
+        if pieces:                                      # a fixed in/out point (a fault cut away), before the silence rule
+            item["trim"] = list(pieces[0])
         if film.music_on() and sh.get("payoff"):
             item["lift"] = True
         narr = []
@@ -1639,9 +1653,19 @@ def build_plan(film, final, out_name=None):
             if entry["file"] not in missing_sfx:
                 missing_sfx.append(entry["file"])
             sfx.remove(entry)
+        first_item[sh["id"]] = len(items)
+        if len(pieces) > 1:                             # a take in pieces: each piece shows only the lines inside it
+            item["piece"] = True
+            items.append(item)
+            for a, b in pieces[1:]:
+                item = {k: v for k, v in item.items() if k not in ("into", "lift", "inpic", "sfx")}
+                item["trim"] = [a, b]
+                items.append(item)
+            item = items[-1]
         if sfx:
             item["sfx"] = sfx
-        items.append(item)
+        if len(pieces) <= 1:
+            items.append(item)
     card = d.get("end_card")
     clips = ep + ("/" + UPSCALED if final and d.get("finish") in UPSCALE_FINISHES else "")   # the final cut of an upscaled film: the 1080p takes
     if card:
@@ -1665,7 +1689,7 @@ def build_plan(film, final, out_name=None):
         for st, problem in music_tracks(film, fetch=True):
             if problem:
                 die("music from %s: %s" % (st.get("from"), problem))
-            beds.append({"file": st["file"], "from": ids.index(st["from"])})
+            beds.append({"file": st["file"], "from": first_item[st["from"]] if st["from"] in first_item else ids.index(st["from"])})
         plan["music"] = beds
     if missing_sfx:
         print("note: no sound file for %s in %s; the cut is made without %s" % (", ".join(missing_sfx), sfx_dir, "it" if len(missing_sfx) == 1 else "them"))

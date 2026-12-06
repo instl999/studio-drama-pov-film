@@ -200,9 +200,6 @@ def main():
         lo, hi = item.get("trim") or [0.0, None]
         if hi is None:                                  # "trim": [in, null] runs to the end of the clip
             hi = duration(video)
-        spoken_at = read_srt(os.path.join(base, plan["srt"], clip + ".srt"))
-        if spoken_at and (spoken_at[0][0] < lo - 0.05 or spoken_at[-1][1] > hi + 0.3):
-            fail("%s (%s): the trim %.2f-%.2f cuts into a spoken line (%.2f-%.2f)" % (where, clip, lo, hi, spoken_at[0][0], spoken_at[-1][1]))
         if "trim" in item:
             item = dict(item, trim=[lo, hi])
         spoken = read_srt(os.path.join(base, plan["srt"], clip + ".srt"))
@@ -210,6 +207,16 @@ def main():
         if len(texts) != len(spoken):
             fail("%s (%s): the plan has %d bar lines but %s.srt has %d spoken lines: %s"
                  % (where, clip, len(texts), clip, len(spoken), [s[2] for s in spoken]))
+        if item.get("piece"):                           # one piece of a take: only the lines inside it, none cut in two
+            keep = []
+            for k, (a, b, _) in enumerate(spoken):
+                if a >= lo - 0.05 and b <= hi + 0.3:
+                    keep.append(k)
+                elif not (b <= lo + 0.05 or a >= hi - 0.05):
+                    fail("%s (%s): the piece %.2f-%.2f cuts into a spoken line (%.2f-%.2f)" % (where, clip, lo, hi, a, b))
+            spoken, texts = [spoken[k] for k in keep], [texts[k] for k in keep]
+        elif spoken and (spoken[0][0] < lo - 0.05 or spoken[-1][1] > hi + 0.3):
+            fail("%s (%s): the trim %.2f-%.2f cuts into a spoken line (%.2f-%.2f)" % (where, clip, lo, hi, spoken[0][0], spoken[-1][1]))
         bar = []
         db = levels(video) if spoken and plan.get("voice_end", True) else None
         thr = loud(db) if db else None

@@ -368,6 +368,33 @@ mc = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.pat
 cut_items = load(os.path.join(proj, "post", "E01.cues.json"))["items"] if mc.returncode == 0 else []
 check("a cut brings the shot in at its in-point; the silent tail is still cut by the rule",
       len(cut_items) == 9 and cut_items[4].get("trim", [0])[0] == 2.0 and 7.0 <= cut_items[4]["trim"][1] < 8.0, (mc.stdout + mc.stderr)[-300:] + str(cut_items[4:5]))
+
+
+def with_pieces(pieces, sid="S04"):
+    e = json.loads(json.dumps(d))
+    for sc in e["scenes"]:
+        for sh in sc["shots"]:
+            if sh["id"] == sid:
+                sh.update(cut=pieces, cut_why="a dead hold between the two lines")
+    save(os.path.join(proj, "film.json"), e)
+
+
+with_pieces([[1.0, 3.2], [4.6, None]])
+plan_path = F.build_plan(F.Film(proj), False)
+mc = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), plan_path], capture_output=True, text=True)
+pc = load(os.path.join(proj, "post", "E01.cues.json")) if mc.returncode == 0 else {"items": []}
+s04 = [it for it in pc["items"] if it["file"].endswith("/S04.mp4")]
+check("a take cut in pieces plays each piece, with only the lines inside it, and the bed still starts on its shot",
+      len(pc["items"]) == 10 and len(s04) == 2 and 1.0 <= s04[0]["trim"][0] <= 1.15 and s04[1]["trim"][0] >= 4.6
+      and [b["text"] for b in s04[0]["bar"]] == ["这是第4回"] and [b["text"] for b in s04[1]["bar"]] == ["你回来了4次"]
+      and load(plan_path)["music"][1]["from"] == 6, json.dumps(s04, ensure_ascii=False)[:500] + " music " + json.dumps(load(plan_path).get("music")))
+with_pieces([[1.0, 2.0], [4.6, None]])
+F.build_plan(F.Film(proj), False)
+mc = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), plan_path], capture_output=True, text=True)
+check("a piece that ends inside a line is refused", mc.returncode != 0 and "cuts into a spoken line" in mc.stdout + mc.stderr, (mc.stdout + mc.stderr)[-300:])
+with_pieces([[4.6, None], [1.0, 3.2]])
+rc, out = run("check", proj)
+check("pieces out of order are refused", rc != 0 and "a list of such pieces in order" in out, out[-300:])
 with_cut([5.5, None])
 F.build_plan(F.Film(proj), False)
 mc = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.path.join(proj, "post", "E01.plan.json")], capture_output=True, text=True)
