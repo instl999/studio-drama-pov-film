@@ -92,6 +92,26 @@ check("a gap under 0.7 s between two lines is closed (the strip does not blink)"
 check("the last line stays up until the voice has died away, not where the recogniser ended it",
       isinstance(on, list) and isinstance(off, list) and on[1][1] >= 4.15 and off[1][1] <= 3.96, (on, off))
 
+# a generated clip's sound runs past its last picture (121 frames = 5.042 s of picture, 5.3 s of sound) and the last
+# line is heard to the very end: its subtitle must end with the picture, so the composer's check passes
+end = os.path.join(work, "cut_end")
+os.makedirs(os.path.join(end, "clips"))
+os.makedirs(os.path.join(end, "srt"))
+subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=270x480:r=24", "-frames:v", "121", "-c:v", "libx264",
+                "-pix_fmt", "yuv420p", os.path.join(end, "picture.mp4")], check=True)
+subprocess.run([FFMPEG, "-v", "error", "-y", "-i", os.path.join(end, "picture.mp4"), "-f", "lavfi", "-i",
+                "aevalsrc='0.3*sin(2*PI*220*t)*between(t,3.0,5.3)':s=16000:d=5.3", "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+                "-c:a", "aac", os.path.join(end, "clips", "S01.mp4")], check=True)
+with open(os.path.join(end, "srt", "S01.srt"), "w", encoding="utf-8") as handle:
+    handle.write("1\n00:00:03,000 --> 00:00:05,250\n最后一句\n")
+with open(os.path.join(end, "plan.json"), "w", encoding="utf-8") as handle:
+    json.dump(dict(plan, items=[{"clip": "S01", "scoreboard": "d", "bar": ["最后一句"]}]), handle, ensure_ascii=False)
+made = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.path.join(end, "plan.json")], capture_output=True, text=True)
+checked = subprocess.run([sys.executable, os.path.join(TOOLS, "compose_episode.py"), os.path.join(end, "S.cues.json"), "--check"],
+                         capture_output=True, text=True) if made.returncode == 0 else made
+check("a subtitle heard to the end of a clip whose sound outlasts its picture ends with the picture (the cut's check passes)",
+      made.returncode == 0 and checked.returncode == 0, (made.stdout + made.stderr + checked.stdout + checked.stderr)[-600:])
+
 # ------------------------------------------------------------------ 2-3. uploads once; sample_up
 proj = os.path.join(work, "film")
 shutil.copytree(EXAMPLE, proj, ignore=shutil.ignore_patterns("out", "stills", "post", "shots"))
@@ -174,6 +194,32 @@ rc, out = run("series", S, "summary")
 summary = open(os.path.join(S, "RUN.md"), encoding="utf-8").read() if os.path.isfile(os.path.join(S, "RUN.md")) else ""
 check("the run summary is one page: the look, every episode, the price against the cap",
       rc == 0 and s["look"] in summary and "| E01 |" in summary and "5000" in summary and "完整分镜：E01/shots/E01.md" in summary, out + summary[:500])
+
+# ------------------------------------------------------------------ 6. the track's label is written once
+lab = os.path.join(work, "label")
+shutil.copytree(EXAMPLE, lab, ignore=shutil.ignore_patterns("out", "stills", "post", "shots"))
+with open(os.path.join(lab, "film.json"), encoding="utf-8") as handle:
+    d = json.load(handle)
+first = d["scenes"][0]["shots"][0]
+first["track"] = "情绪轨迹：" + first["track"].rstrip("。")
+with open(os.path.join(lab, "film.json"), "w", encoding="utf-8") as handle:
+    json.dump(d, handle, ensure_ascii=False, indent=1)
+rc, out = run("check", lab)
+written = open(os.path.join(lab, "shots", "E01.md"), encoding="utf-8").read() if os.path.isfile(os.path.join(lab, "shots", "E01.md")) else ""
+line = next((l for l in written.splitlines() if first["track"][5:15] in l), "")
+check("a track written with its own 情绪轨迹 label gets the label once, and a full stop before the stage count",
+      line.count("情绪轨迹") == 1 and "。生成一个由以下" in line, line[:200] or out[-400:])
+
+# ------------------------------------------------------------------ 7. a refused take says why
+import contextlib  # noqa: E402
+import io  # noqa: E402
+import film as runner  # noqa: E402
+said = io.StringIO()
+runner.cli = lambda *a, **k: (1, "本次空间：画布空间（team_id=0）；积分账户：个人\nE01/S10  失败  实扣 0  原因: 视频可能不合规，请修改后重试\n")
+with contextlib.redirect_stdout(said):
+    result = runner.run_node(None, "E01/S10", "out/E01/")
+check("a take the service refuses comes back failed and uncharged, and the log carries the service's reason",
+      result == (False, 0) and "视频可能不合规" in said.getvalue(), (result, said.getvalue()))
 
 shutil.rmtree(work, ignore_errors=True)
 print("\n" + ("all steps hold" if not failures else "%d step(s) failed: %s" % (len(failures), "; ".join(failures))))

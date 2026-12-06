@@ -391,7 +391,8 @@ class Film:
             if self.wide:
                 lines.append(gate.POV_LOCK)
         lines += [""] + sh.get("setup", []) + [""]
-        lines.append("情绪轨迹：%s生成一个由以下%d个分镜组成的视频。" % (sh["track"], len(sh["stages"])))
+        track = re.sub(r"^\s*情绪轨迹\s*[：:]\s*", "", sh["track"]).strip()     # the label is added here; a track that repeats it is not doubled
+        lines.append("情绪轨迹：%s%s生成一个由以下%d个分镜组成的视频。" % (track, "" if re.search(r"[。！？…]$", track) else "。", len(sh["stages"])))
         for i, stage in enumerate(sh["stages"], 1):
             lines.append("分镜%d：%d秒：%s" % (i, stage["seconds"], stage["text"]))
         if sh.get("ending"):
@@ -1042,7 +1043,10 @@ def run_node(film, key, out_dir, wait=540):
             if "node result" in out and "localPath" not in out and not re.search(re.escape(key) + r"\s+成功\s+实扣\s+\d+\s+\S+\.(mp4|png)", out):
                 cli(film, ["node", "result", "--key", key, "--wait", "120", "--out", out_dir], timeout=200)
             return True, int(m.group(1))
-        if re.search(re.escape(key) + r"\s+(失败|failed)", out) or "SUBMIT_REJECTED" in out:
+        why = re.search(re.escape(key) + r"\s+(失败|failed).*", out) or re.search(r".*SUBMIT_REJECTED.*", out)
+        if why:
+            # the service's own reason (a content review, a rejected submit) goes in the log, where the retry is decided
+            print("  %s did not come back: %s" % (key, why.group(0).strip()), flush=True)
             return False, 0
         rc, out = cli(film, ["node", "result", "--key", key, "--wait", "120", "--out", out_dir], timeout=200)   # never run again
     return False, 0

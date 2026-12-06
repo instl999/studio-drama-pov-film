@@ -127,12 +127,15 @@ def read_srt(path):
 
 
 def duration(path):
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
-                       capture_output=True, text=True)
-    try:
-        return float(r.stdout.strip())
-    except ValueError:
-        fail("cannot read the duration of %s" % path)
+    """The picture's length: the video stream's duration, as compose_episode.py measures it. A generated clip's
+    sound often runs a frame or two past its last picture, so the container's duration is longer than what is shown."""
+    for args in (["-select_streams", "v:0", "-show_entries", "stream=duration"], ["-show_entries", "format=duration"]):
+        r = subprocess.run(["ffprobe", "-v", "error"] + args + ["-of", "csv=p=0", path], capture_output=True, text=True)
+        try:
+            return float(r.stdout.strip().splitlines()[0])
+        except (ValueError, IndexError):
+            continue
+    fail("cannot read the duration of %s" % path)
 
 
 def fit_narration(entry, bar, lo, hi, clear_y=1120):
