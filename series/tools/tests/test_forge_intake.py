@@ -81,8 +81,8 @@ check("a new scene where the scene changes, dated from its caption", "画面一�
 check("出场 lists everyone but me, named before any bracket", "出场：李经理、宴会厅里的" in text, text)
 check("a caption that is not a time is listed, not carried", "*大事不妙" not in text and any("*大事不妙" in n for n in notes), notes)
 check("a script under the series' 60 s is called SHORT, with how to ask again", any(n.startswith("SHORT") and "16:9" in n for n in notes), notes)
-long_one = copy.deepcopy(SCRIPT)
-long_one["meta"]["target_duration_sec"] = 80
+long_one = copy.deepcopy(SCRIPT)                                  # SHORT is judged by spoken characters, not its seconds
+long_one["shots"][1]["dialogue"] = "好，我端稳。" * 30
 check("  and a long enough one is not", not any(n.startswith("SHORT") for n in forge_intake.convert(long_one)[1]))
 check("sound and music cues are listed as not carried", any("sfx, bgm_cue" in n for n in notes), notes)
 check("a colon inside a line is written so it stays one line, and listed",
@@ -98,6 +98,17 @@ other["bible"]["characters"][0]["id"] = "char_ceo"
 for sh in other["shots"]:
     sh["characters"] = ["char_ceo" if c == "char_me" else c for c in sh["characters"]]
     sh["speaker"] = "char_ceo" if sh["speaker"] == "char_me" else sh["speaker"]
+lead = copy.deepcopy(SCRIPT)                                      # run 2: 新来的, role 主角：…, id xinlaide
+lead["bible"]["characters"][0].update(id="xinlaide", name="新来的", role="主角：被当成行政部新人的新任董事长")
+for sh in lead["shots"]:
+    sh["characters"] = ["xinlaide" if c == "char_me" else c for c in sh["characters"]]
+    sh["speaker"] = "xinlaide" if sh["speaker"] == "char_me" else sh["speaker"]
+lead_text, lead_notes, _ = forge_intake.convert(lead)
+check("the one character whose role is 主角 is 主人公 when nobody is 我, and that is noted",
+      "主人公（平静）：好，我端稳。" in lead_text and any("one lead" in n for n in lead_notes), lead_notes)
+film_py = open(os.path.join(TOOLS, "film.py"), encoding="utf-8").read()
+check("SHORT uses film.py's own density floor",
+      "MIN_CHARS_PER_MIN = %d " % forge_intake.MIN_CHARS_PER_MIN in film_py)
 check("  by role alone", "主人公（平静）：好，我端稳。" in forge_intake.convert(other)[0])
 tampered = text.replace("别丢人", "别丢脸")
 check("a line changed after conversion is caught", any("别丢人" in f for f in forge_intake.verify(tampered, expected)),

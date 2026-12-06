@@ -39,6 +39,8 @@ TIME = re.compile(r"\d+|[零一二三四五六七八九十两半]+(?:年|月|日
                   r"当晚|今晚|当天|次日|翌日|第二天|深夜|凌晨|清晨|傍晚|夜里|午后|中午|早上|晚上")
                                                              # a caption that names a time; "*..." is flower text
 SERIES_MIN, SERIES_ASK = 60, 75                               # this series' shortest film, and the length to ask for
+MIN_CHARS_PER_MIN = 132     # film.py's density floor: at fewer spoken characters a minute, check says cut silent action
+LEAD_ROLE = re.compile(r"^\s*主角|主角\s*$")                    # a role "主角：…" or "打工人主角": the story's lead
 NAME_MAX = 6                                                 # intake reads a speaker label of 6 characters or fewer
 CN = "零一二三四五六七八九"
 
@@ -85,6 +87,15 @@ def cast_of(d):
                          % (cid, name, label[:NAME_MAX]))
             label = label[:NAME_MAX]
         labels[cid] = label
+    if not pov:                     # no 我 anywhere: this series is first person, so the one lead is me
+        leads = [ch for ch in (d.get("bible") or {}).get("characters", []) if LEAD_ROLE.search(flat(ch.get("role", "")))]
+        if len(leads) == 1:
+            cid = leads[0].get("id", "")
+            notes.append("「%s」 (role 「%s」) is the story's one lead, so this first-person series makes them 主人公; "
+                         "give intake --camera third to film them from outside"
+                         % (labels.get(cid, cid), flat(leads[0].get("role", ""))[:30]))
+            pov.add(cid)
+            labels[cid] = "主人公"
     return labels, pov, notes
 
 
@@ -162,14 +173,12 @@ def convert(d):
         report.append("not carried: %s (this series lays its own sound in the shots and its bed in the edit)" % ", ".join(skipped))
     report.append("the story agent planned %s at %s s, mode %s, form %s; this series makes 16:9, 60 to 110 s"
                   % (meta.get("aspect_ratio", "?"), meta.get("target_duration_sec", "?"), meta.get("mode", "?"), meta.get("form", "?")))
-    try:
-        short = float(meta.get("target_duration_sec") or 0) < SERIES_MIN
-    except (TypeError, ValueError):
-        short = False
-    if short:
-        report.append("SHORT: the script runs under %d s, and its lines may not be padded. Ask the story agent again in this "
-                      "series' shape (/drama <topic> 16:9，%d 秒左右，剧情 — it reads a length and aspect from the request) "
-                      "before planning shots" % (SERIES_MIN, SERIES_ASK))
+    spoken = sum(len(words(said)) for _, said in expected)
+    if spoken * 60.0 / MIN_CHARS_PER_MIN < SERIES_MIN:      # judged by this series' pace, not the story agent's seconds
+        report.append("SHORT: the lines hold %d spoken characters, under %d s even at this series' slowest pace (%d a "
+                      "minute), and lines may not be padded. Ask the story agent again in this series' shape (/drama "
+                      "<topic> 16:9，%d 秒左右，剧情 — it reads a length and aspect from the request) before planning shots"
+                      % (spoken, SERIES_MIN, MIN_CHARS_PER_MIN, SERIES_ASK))
     if not pov:
         report.append("no first-person character in bible.characters: the script is written third person")
     return "\n".join(out).rstrip("\n") + "\n", notes + report, expected
