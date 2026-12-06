@@ -62,6 +62,13 @@ try:
     rc, out = run("script-check", palm)
     check("a thing held in the palm (手心里) is not taken for a thought; 心里 still is",
           out.count("describes a thought") == 1 and "老王心里一沉" in out, out)
+    quiet = os.path.join(work, "quiet.txt")
+    with open(quiet, "w", encoding="utf-8") as handle:
+        handle.write("片头：假如你 / 回到那天：\n集：E01\n\n画面一：（那天）\n地点：院子，日\n出场：老王\n△ 主人公的手推开院门。\n"
+                     "△ 主人公的手拎起水桶。\n△ 主人公的手把水倒进缸里。\n老王：你来了。\n△ 主人公的手接过茶碗。\n△ 主人公的手放下茶碗。\n老王：坐。\n")
+    rc, out = run("script-check", quiet)
+    check("script-check notes three action lines in a row with nothing said, once, and a script under 132 spoken characters a minute",
+          out.count("action lines in a row") == 1 and "spoken characters a minute" in out, out)
     t = os.path.join(work, "t")
     rc, out = run("develop", t, "假如你16岁在工地搬砖", "--test", "refs-tighten blind test, film A")
     brief = open(os.path.join(t, "story", "brief.md"), encoding="utf-8").read() if rc == 0 else ""

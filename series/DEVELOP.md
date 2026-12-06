@@ -149,6 +149,10 @@ How it should read:
   - **The public win comes early and the private return late.** The village, the company or the sect sees it first. Then a parent, an old friend or a teacher sees it alone, quietly.
   - **The ending calls back to the first scene.** It brings back the object, the line or the place, changed.
   - **Others carry the stakes and the numbers.** They say them into the lens, about 190 characters a minute. I still say little.
+  - **Density, measured.** In the 2026-12-06 blind test, a test film lost "keep watching" to its reference at 114 spoken characters a minute, with silent stretches of up to 8 s. Two recuts of the same takes, with only the silent heads and tails cut, won it with all three reviewers each. Both ran at 132 characters a minute, and neither had a silence longer than 5.1 s.
+    - Hold every script to at least that: **132 spoken characters a minute or more** of its estimated length.
+    - **Never more than two `△` action lines in a row without a line between them.** Two is about 5 s of silence.
+    - The estimate counts four characters a second, 2.5 s an action line and 3 s a scene. `script-check` notes a script that falls short of either rule.
 - **Hands at work, every scene.** Write in the `△` lines what my hands do (take, give, press, sign, shake) and one physical interaction with a person each scene: a handshake, something handed over, a hand on my shoulder.
 - **Lines.** Short, everyday, 15 characters or fewer; a longer thought is two lines with an action between. The person's job, age and era show in their words. No exclamation of feelings ("我好难过"); say the thing that hurts.
 - **The protagonist speaks little.** Others talk at him; he answers in a word or two, or with his hands. Under a third of the words are his. His few lines carry weight ("先放着", "确定", "以前他们都不来").

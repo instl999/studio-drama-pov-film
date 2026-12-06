@@ -60,6 +60,14 @@ def episodes_of(text):
     return int(m.group(1)) if m else None
 
 
+# Density, measured (refs-tighten round 1, 2026-12-06): post-only recuts of a test film won "keep watching" against
+# its reference with 3 of 3 blind reviewers each at 132 spoken characters a minute, the longest silence 5.1 s.
+MIN_CHARS_PER_MIN = 132
+LONGEST_SILENCE = 5.1
+ACTION_SECONDS = 2.5                                    # as estimate() counts an action line
+SILENT_RUN = int(LONGEST_SILENCE // ACTION_SECONDS)     # two action lines in a row is the most
+
+
 def estimate(chars, scenes, actions=0):
     """Seconds for a script. Four spoken characters a second; then, for a script that marks its
     actions with △, two and a half seconds an action and three a scene; for one that does not, five
@@ -211,10 +219,24 @@ def check_script(path, quiet=False, camera="first"):
                 warnings.append("%s: a narration line usually ends with two dots: %s" % (where, line))
             if len(re.sub(r"\W", "", line)) > 8:
                 warnings.append("%s: a narration line over 8 characters: %s" % (where, line))
+        run = longest = 0                               # the longest run of action lines with no line spoken between
+        for raw in sc["script"].splitlines():
+            if re.match(r"\s*[△▲]", raw):
+                run += 1
+                longest = max(longest, run)
+            elif re.match(r"\s*[^\s△▲（(][^：:]{0,12}[：:]\s*\S", raw) and not re.match(r"\s*(地点|出场)\s*[：:]", raw):
+                run = 0
+        if longest > SILENT_RUN:
+            warnings.append("%s: %d action lines in a row with nothing said, about %.0f s of silence; the cut that won "
+                            "keep-watching had no silence over %.1f s: put a line between them, or cut one" % (
+                                where, longest, longest * ACTION_SECONDS, LONGEST_SILENCE))
     if camera == "first" and spoken_total and lead_total > 0.35 * spoken_total:
         warnings.append("the protagonist says %d%% of all words; in first person he speaks little and others talk at him" % round(100.0 * lead_total / spoken_total))
     actions = len(re.findall(r"(?m)^\s*[△▲]", text))
     seconds = estimate(spoken_total, len(scenes), actions)
+    if seconds and spoken_total * 60.0 / seconds < MIN_CHARS_PER_MIN:
+        warnings.append("about %d spoken characters a minute; the cut that won keep-watching ran at %d or more: give the others "
+                        "more to say into the lens, or cut silent action" % (round(spoken_total * 60.0 / seconds), MIN_CHARS_PER_MIN))
     facts = {"scenes": len(scenes), "lines": sum(len(sc["lines"]) for sc in scenes), "spoken": spoken_total, "seconds": seconds,
              "episode": meta.get("episode"), "premise": meta.get("premise"), "narration": sum(len(sc.get("narration", [])) for sc in scenes), "actions": actions}
     brief = os.path.join(os.path.dirname(os.path.abspath(path)), "brief.md")
