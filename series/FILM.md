@@ -29,7 +29,7 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 | `hands` | My hands and cuffs by era, e.g. `{"2001": "三十岁男性的双手……"}`. A scene names one |
 | `lead_voice` | The description of my voice, reused word for word |
 | `lead_voice_sample` | A recording of my voice, attached on the 720p route when I speak. Optional |
-| `people`, `places` | Below |
+| `people`, `places`, `props` | Below |
 | `line_exceptions` | Subtitle parts that are deliberately not in the script (a replaced name) |
 | `line_changes` | Script lines that are not in the film as the script reader found them, either reworded on purpose (a real name) or because the reader took a stage direction for speech: `{"scene": "P09", "line": 6, "now": "…", "why": "…"}`. `now` is the words actually spoken. `line` counts the scene's spoken lines as `python3 series/tools/intake.py SCRIPT.txt` lists them. The original words are not repeated here |
 | `accepted` | `true` once the owner has approved the cut. Unlocks `cover`; shots are then left as they are |
@@ -48,6 +48,14 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 ```
 
 `images` maps a look to its file, and always has a `默认` look, the base the other looks are drawn from; a picture still to be made is always named `cast/<name>.<look>.png` (the generator saves it under that name), and a place view `cast/<place>.<view>.png`. `body`, `voice` and `variants` are only needed while an image is still to be made: `film.py build` writes `cast/<name>.md` from them, `film.py images --run` generates what is missing. I ("我") am not a person here: I have no face, only `hands`.
+
+## props
+
+```json
+"比例尺": {"image": "cast/比例尺.png", "body": "一把旧铝比例尺：约三十公分长的三棱柱……刻度只有细线，没有任何数字和字。"}
+```
+
+A hero object that must look the same in several shots (a ruler handed down, a ring, a passbook), especially across a jump in time. It gets its own reference picture (`film.py images --run` draws it on a plain grey background from `body`, 4 credits), and every shot that lists it in `"props": ["比例尺"]` carries it as a reference image with `{{比例尺}} 是道具参考…`. Name it `{{比例尺}}` once in that shot's text. Learned on the first probe of 2026-12-06: written only in words, a "worn aluminium triangular scale ruler, ticks only" came out as a flat wooden ruler with printed digits.
 
 ## places
 
@@ -111,6 +119,7 @@ In a 16:9 film a scene may also say `"into"`: how it comes in, `"cut"`, `"dissol
 - `hands_none` (16:9, first person): why my hands do nothing in this shot. Without it, a stage must give them an action.
 - `hold` (16:9): `"head"`, `"tail"` or `"both"`: keep the silent picture before the first word or after the last, which the edit otherwise cuts to 0.4 s. A first or last stage without words is kept anyway.
 - `people`: who is in the shot and in which look, in the order they first appear. At most three described precisely.
+- `props`: hero objects from the top-level `props` whose reference picture this shot carries.
 - `view`: which image of the place to attach (default: the master). `extra_views` adds a second one for a turn: `[{"alias": "证券营业部柜台·大门", "view": "日·竖·大门", "says": "转身后看到的方向"}]`.
 - `chain`: every shot after the first in a scene takes the previous shot's last frame. `false` turns that off.
 - `setup`, `track`, `stages`, `ending`: the shot's own layer. With the place block they must reach the floor (3,000), and on their own two thirds of it (2,000). In them the protagonist is written `主人公`.

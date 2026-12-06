@@ -154,6 +154,23 @@ variant(lambda d: (d["styles"].update(asset=""), d["people"].update({"老王": {
         "styles.asset is empty", "an empty image style fails while a reference image is still to be made")
 variant(lambda d: d["people"].update({"老王": {"images": {"2026": "cast/老王.2026.png"}, "body": "五十岁男性。"}}),
         "needs a \"默认\" look", "a person without a 默认 look is named, not a crash")
+variant(lambda d: d["scenes"][0]["shots"][0].update(props=["旧尺子"]), "prop 旧尺子 is not in", "a shot naming an unknown prop fails")
+variant(lambda d: d.update(props={"旧尺子": {"image": "cast/旧尺子.png"}}), "needs a \"body\"", "a prop still to be drawn needs a body")
+
+# a prop: one picture of a hero object, attached to every shot that names it
+d = json.loads(json.dumps(film))
+d["props"] = {"旧尺子": {"image": "cast/旧尺子.png", "body": "一把三十公分的旧铝三棱比例尺，棱边磨亮，刻度只有细线。"}}
+d["scenes"][0]["shots"][0]["props"] = ["旧尺子"]
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+shots_md = open(os.path.join(proj, "shots", "E01.md"), encoding="utf-8").read()
+prop_md = os.path.join(proj, "cast", "旧尺子.md")
+f = F.Film(proj)
+check("a prop is drawn as its own reference image and attached to the shot that names it",
+      rc == 0 and shots_md.count(F.REF_PROP % "旧尺子") == 1 and os.path.isfile(prop_md) and F.PROP_FIXED in open(prop_md, encoding="utf-8").read()
+      and any(m[0] == "cast/旧尺子" for m in F.missing_images(f))
+      and ("旧尺子", "cast/旧尺子.png", F.REF_PROP % "旧尺子") in f.refs(f.d["scenes"][0], f.d["scenes"][0]["shots"][0], 0, "Seedance_2.5"), out)
+os.remove(prop_md)
 save(os.path.join(proj, "film.json"), film)
 
 # ---------------------------------------------------------------- 2. the 720p_up finish

@@ -257,6 +257,8 @@ python3 series/tools/film.py draft $P --only S05 --run
 | A line is missing, changed, or there is extra speech | the line | Check the line is whole inside one pair of “ ”, with a small action before it and a held look after. Re-run once unchanged first: a second take often says it |
 | The protagonist's shoes, legs or body in frame | the look | Remove every mention of shoes, floor near him, or his body; add that legs and feet never enter the frame |
 | A real brand's badge or readable text | the look | Describe the plain object ("a black saloon of the period, no badge"); describe signs as blank or as dots of light. Do not name the class of thing the brand belongs to |
+| A hero object comes out different from its description or from shot to shot (a flat wooden ruler for a worn aluminium one) | references | Make it a prop: `"props"` in film.json with a `body`, `film.py images --run` draws it, and every shot that shows it lists it (`series/FILM.md`, "props") |
+| Pseudo-characters on a rosette ribbon, a banner or a sash | the look | Leave the object out. Rosettes, banners, sashes and plaques draw text however firmly the prompt says "no characters" |
 | The wrong person holds or does the thing | references | Remove the other person's reference image from this shot; make the right person the centre of the stage text |
 | A beat is missing (the look back, the hand-over) | the stage | Give that beat its own stage with enough seconds (3 for a look back) |
 | The room is different from the previous shot | continuity | Keep the place block identical; make sure the shot chains from the previous last frame |

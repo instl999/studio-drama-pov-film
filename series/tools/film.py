@@ -93,6 +93,9 @@ FFMPEG = env.ffmpeg()
 FFPROBE = env.ffprobe()
 REF_PERSON = "{{%s}} 是角色%s的形象参考（长相、发型、服装以此为准）。"
 REF_PLACE = "{{%s}} 是场景参考（空间结构、陈设、光线以此为准）。"
+REF_PROP = "{{%s}} 是道具参考（形状、材质、颜色、磨损以此为准；片中出现的这件东西就是它）。"
+PROP_FIXED = ("【道具参考图】单件道具的产品参考图：中性灰色无缝背景，柔和均匀的影棚光，道具完整地放在画面正中，"
+              "从斜上方约四十五度看过去，看得清形状、材质和磨损；画面里没有手、没有人、没有别的东西，没有任何文字、数字、水印和标志。")
 REF_TAIL = "{{前段尾帧}}：作为本段之前的画面状态，只承接空间状态、人物站位、服装与光线，不锁构图。"
 REF_PREVIS = "{{预演}}：仅参考镜头运动轨迹、景别变化与节奏，不继承其画面、人物造型、颜色和文字。"
 REF_VOICE = "{{主人公的声音}}：仅参考音色与语速，不继承内容。"
@@ -282,6 +285,7 @@ class Film:
                 out.append("film.json: \"%s\" is empty" % key)
         to_draw = [a for a, p in d["people"].items() if any(not os.path.isfile(self.path(x)) for x in p.get("images", {}).values())]
         to_draw += [a for a, p in d["places"].items() if any(not os.path.isfile(self.path(v.get("image", ""))) for v in p.get("views", {}).values())]
+        to_draw += [a for a, p in (d.get("props") or {}).items() if p.get("image") and not os.path.isfile(self.path(p["image"]))]
         if to_draw and not (d.get("styles") or {}).get("asset", "").strip():
             out.append("film.json: styles.asset is empty, but %s still need reference images: it is the style sentence of every people and place image "
                        "(intake writes film.ASSET_LOOK)" % "、".join(to_draw))
@@ -297,6 +301,19 @@ class Film:
                         out.append("person %s, look %s: an image still to be made must be named cast/%s.%s.png" % (alias, look, alias, look))
                     if not person.get("body"):
                         out.append("person %s: its image is still to be made, so it needs a \"body\" description" % alias)
+        for alias, prop in (d.get("props") or {}).items():
+            if not prop.get("image"):
+                out.append("prop %s: no \"image\" (for example \"cast/%s.png\")" % (alias, alias))
+            elif not os.path.isfile(self.path(prop["image"])):
+                if prop["image"] != "cast/%s.png" % alias:
+                    out.append("prop %s: an image still to be made must be named cast/%s.png" % (alias, alias))
+                if not prop.get("body"):
+                    out.append("prop %s: its image is still to be made, so it needs a \"body\" description" % alias)
+        for sc in d["scenes"]:
+            for sh in sc.get("shots", []):
+                for alias in sh.get("props", []):
+                    if alias not in (d.get("props") or {}):
+                        out.append("%s: prop %s is not in \"props\"" % (sh.get("id"), alias))
         for alias, place in d["places"].items():
             if place.get("master") not in place.get("views", {}):
                 out.append("place %s: \"master\" must name one of its views" % alias)
@@ -328,6 +345,8 @@ class Film:
         for extra in sh.get("extra_views", []):
             out.append((extra["alias"], place["views"][extra["view"]]["image"],
                         "{{%s}} 是场景参考（%s）。" % (extra["alias"], extra["says"])))
+        for alias in sh.get("props", []):
+            out.append((alias, d["props"][alias]["image"], REF_PROP % alias))
         if sh.get("chain", n > 0) and n > 0:
             prev = sc["shots"][n - 1]["id"]
             out.append(("前段尾帧", "out/%s/%s.last.png" % (self.episode, prev), REF_TAIL))
@@ -449,6 +468,14 @@ def write_image_prompts(film):
         for look, change in person.get("variants", {}).items():
             text += ("\n## %s\n\n%s\n\n{{%s}}是同一角色的基础形象，本图仍是同一个人。保留五官的辨识特征与身份标记；只把以下部分换成当前形象：%s"
                      "上文没有提到的部分与基础形象一致。\n\n%s" % (look, d["styles"]["asset"], alias, change, char_fixed))
+        open(path, "w", encoding="utf-8").write(text)
+        made += 1
+    for alias, prop in (d.get("props") or {}).items():
+        path = film.path("cast", alias + ".md")
+        if os.path.exists(path) or not prop.get("body") or os.path.isfile(film.path(prop.get("image", ""))):
+            continue
+        text = "# %s\n\n## 设定\n\n- 道具白描：%s\n\n## 道具\n\n%s\n\n%s%s\n\n%s" % (
+            alias, prop["body"], d["styles"]["asset"], prop["body"], MEDIA, PROP_FIXED)
         open(path, "w", encoding="utf-8").write(text)
         made += 1
     for alias, place in d["places"].items():
@@ -740,6 +767,9 @@ def missing_images(film):
                 master = place.get("master")
                 refs = [] if view == master else [(alias, place["views"][master]["image"])]
                 out.append(("cast/%s.%s" % (alias, view), "%s#%s" % (alias, view), film.aspect, spec["image"], refs))
+    for alias, prop in (d.get("props") or {}).items():
+        if prop.get("image") and not os.path.isfile(film.path(prop["image"])):
+            out.append(("cast/%s" % alias, "%s#道具" % alias, "16:9", prop["image"], []))
     return out
 
 
