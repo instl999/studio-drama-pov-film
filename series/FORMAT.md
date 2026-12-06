@@ -17,6 +17,68 @@ One presentation, any topic. This file is the craft spec: what the finished film
 | No voiceover and no music; narration is text only (section 5) | The places |
 | One film file and one runner; shot list signed off before anything is generated; two covers (section 8) | A style sentence for the era and place; how my hands and cuffs look in each era |
 
+The table above is the vertical form the series began with. **Every new film is now landscape**, as in section 1a. A vertical film (`"aspect": "9:16"`, and every film.json without the key) keeps everything in sections 2 to 5 unchanged.
+
+## 1a. Landscape (16:9): the form of every new film
+
+Learned from 60 reference shorts, frame by frame (`series/REFS.md`, 2026-12-06). All 42 first-person references are landscape, have a music bed, and put a visible payoff on screen within 15 s. `film.py intake` writes `"aspect": "16:9"` for every new film. A series locks `aspect` for all its episodes. Where these rules and sections 2 to 5 disagree, a 16:9 film follows these. **`check`** marks the rules that `film.py check` enforces. The rules bind a 16:9 film until it is `accepted`.
+
+**Format and finish**
+- 16:9, 1920×1080. Clips, place images and the preview are all landscape. The prompt's format line reads `横屏16:9画面`.
+- Finish `720p_up` is the default. Takes are made at 720p, and every take that passes its look-through is upscaled to 1080p by Jimeng (`film.py upscale`). The final cut uses the upscaled takes.
+
+**Story structure** (also in `DEVELOP.md`)
+- **A payoff by 15 s, then one at least every 20 s** (`check`). Mark each shot where something visibly turns with `"payoff": "<what turns>"`, for example a crowd bowing, a contract signed or a car arriving.
+- The viewer knows who I am and what is at stake inside 6 s. The public win comes early and the private return (a parent, an old friend) later. The ending calls back to the opening.
+- **60 to 110 s in all** (`check`), aiming at 75 to 90.
+
+**Shots and pace**
+- **Shots of 4 to 15 s** (`check`), about 6 to 9 on average. **At least three shots start in the first 15 s** (`check`), and inserts of a hand or prop may be short.
+- Inside a scene, cut hard. A scene that changes the date line comes in on a **0.5 s dissolve**. A scene sets this itself with `"into"`: `"cut"`, `"dissolve"`, or `"match"`. A match is a hard cut on a matching object or gesture, so write the match into the end of one shot and the start of the next.
+- **Dead air is cut.** The edit keeps 0.4 s of picture before the first word and after the last word of each shot (0.9 s where a dissolve overlaps). A shot whose first or last stage has no words is silent action, so that end is kept whole. `"hold": "head" | "tail" | "both"` keeps an end on purpose.
+
+**Hands at work** (`check`)
+- In every first-person shot my hands do something in at least one stage: take, give, press, sign, a handshake, being touched. A shot with idle hands says why in `"hands_none"`.
+- Every scene has at least one physical interaction with a person, such as a handshake, something handed over or a hand on my shoulder. A scene without one says why in `"interaction_none"`.
+
+**The first-person lock.** Every first-person prompt carries `check_shots.POV_LOCK` as fixed text, so it does not count toward the floor. It says:
+- everyone who speaks to me looks into the lens;
+- my face, profile, back, back of the head and full body never appear, and nor do over-the-shoulder, third-person follow, selfie or aerial views;
+- a camera move is me walking, and a turn is my head turning;
+- numbers are spoken, never shown on a screen or paper.
+
+**Look.** Warm and cinematic: low sun, backlight, a little flare at a payoff, clean detail, a natural slightly wide lens (`film.WARM_LOOK`, which intake writes as the `warm` style). Cold light is a short accent for a hard moment, not the base. Era looks stay in each film's `styles`.
+
+**Staging power and crowds**
+- Symmetric rows of people seen from behind or bowing.
+- A crowd parting as I walk.
+- Phones and cameras turned on the lens.
+- Backlit masses in which no face needs to hold up close.
+- Crowd faces kept at mid-distance.
+- The person with the stakes is close, chest-up, talking into the lens. The numbers are in what they say.
+
+**Text on screen**: locked in `text-styles.json`, `"wide"`, and checked by `text_lock.py` like the vertical layers.
+
+| Layer | Carries | Where and when | Look |
+|---|---|---|---|
+| Notice | "AI 生成 · 虚构剧情" | Top right corner, the whole film | Small sans, 22 px |
+| Premise | One or two second-person lines: "假如你…：", "当你…：" | **Left**, from x=96, top at y=520. **The first 3 seconds only** | Bold sans, 76 px, **yellow** #FFD83A, dark outline |
+| Date line | A short time caption: "三年后", "1998年" | Under the premise, then alone where the premise was; 3 s each | Bold sans, 56 px, the same yellow |
+| Subtitles | Every spoken line, one at a time; a line over 16 characters in parts | Centred on y=928, **no strip** | Bold white sans, 54 px, thin dark outline, soft shadow |
+| Narration | **Off.** `"narration_lines": true` turns the text-only lines back on, in the subtitle look | | |
+
+**Sound**
+- **A music bed, on by default.** One track per stretch of the film comes from the owner's mood-tagged library ([`instl999/studio-drama-audio-library`](https://github.com/instl999/studio-drama-audio-library); set `FILM_MUSIC_DIR` to its clone). Each stretch names a mood in `"music": {"stretches": [{"from": "S01", "mood": "tense"}, {"from": "S06", "mood": "triumphant"}]}`.
+- The bed sits 14 LU under the voices. It is ducked a further 10 dB under every line and comes up 4 dB under payoff shots. Stretches crossfade over 1 s. `"music": false` turns the bed off. The clips themselves are still generated without music.
+- **Every cut is also written without the bed**, as `<name>.nomusic.mp4`, at the same loudness.
+- **Mixed to −16 LUFS.**
+- **The sound is measured, not judged by ear.** Compose writes `<name>.sound.json` and `check` reports it (`check`):
+  - the loudness of both cuts is within ±1 LU of the target;
+  - the bed is audible for at least 80% of the film when music is on;
+  - the bed sits at least 10 dB under every line, so no line is stepped on.
+
+**Judging.** `film.py sheet PROJECT` writes a shot sheet and transcript of the cut, in the same form as the reference study's. A blind reviewer compares it with a reference's, labelled X and Y.
+
 ## 2. Story
 
 ### The script is the owner's
@@ -125,7 +187,7 @@ Nothing stays on screen for the whole film except the notice.
 
 ### Sound
 
-- **No music.** Clips are generated with music excluded, and none is added in the edit; the owner adds their own afterwards if they want it.
+- **No music** in a vertical film. Clips are generated with music excluded, and none is added in the edit; the owner adds their own afterwards if they want it. A 16:9 film has a bed laid in the edit (section 1a).
 - **One continuous room sound per place**, worded identically in every shot of that place, plus sounds tied to things seen happening: a door, a bowl, a palm on a counter.
 - **Sound added in the edit**: a soft click when the date line changes (`scoreboard-click.mp3`), and at most a hit under the opening action if the clip's own sound is weak. Effects are your own files in `series/sfx/`; a missing file is skipped with a note.
 - The finished mix is lifted to about −15 LUFS.
@@ -176,13 +238,14 @@ What the sign-off covers: the shots in their order, each with its length, its li
 
 ### Finish
 
-**The default is 720p clips, enlarged to the 1080×1920 canvas in the edit.** `"finish"` in `film.json` chooses the route:
+**The default for a new film is `720p_up`: 720p clips, and each take that passes its look-through upscaled to 1080p.** A film.json with no `"finish"` is made at `720p` and enlarged to the canvas in the edit. `"finish"` in `film.json` chooses the route:
 
 | `finish` | Route | Credits a second |
 |---|---|---|
 | `720p` (default) | `Seedance_2.5` at 720p, every shot generated straight at 720p; no 480p pass first, because a 720p clip is a fresh take whatever was drafted before | 20 |
 | `sample` | `Seedance_2.5_draft` at 480p, enlarged in the edit. The first film was finished this way | 9 (14 with a reference video) |
 | `1080p` | 480p drafts, then `jimeng-novel node finalize` on each approved draft. The export inherits the draft exactly and costs as much as generating 1080p directly. The runner prices this route but does not run the export; it is done by hand, within 7 days of the draft | 9 + 64 |
+| `720p_up` (new films) | `Seedance_2.5` at 720p, as `720p`; once a shot has passed its look-through, `film.py upscale` enlarges that take to 1080p with Jimeng's fast upscaler and `compose --final` uses the 1080p takes. Failed takes are never upscaled. 1920×1080 is exactly the 16:9 canvas | 20, plus about 1 once per passed shot |
 | `sample_up` | `Seedance_2.5_draft` at 480p; once a shot has passed its look-through, `film.py upscale` enlarges that take to 1080p with Jimeng's fast upscaler (`jimeng-novel upscale --to 1080p --mode fast`), and `compose --final` uses the 1080p takes. Failed takes are never upscaled. Used for a whole 16:9 film outside this series (2026-11-23), not yet on a film of this series: the draft model is lighter than the full one, so compare one shot against 720p on a pilot before choosing it for a run | 9, plus about 1 once per passed shot |
 
 Images are 4 credits each (Seedream 5.5). `budget` adds 30% for re-rolls (`reroll_rate`). `"budget"` in `film.json` is the cap in credits; with no cap set, nothing is generated. Always price the whole job first: on the first film the 1080p export was quoted only after the drafts were made, and turned out to cost five times the drafts.
@@ -282,7 +345,7 @@ Before U22 was the default: two test clips from the plain graph, 7 and 10 second
 
 ### Third person (`"camera": "third"`)
 
-The series is first person, but the pipeline can also shoot an ordinary drama: a script from the [story agent](https://github.com/instl999/story-agent) (`export --to pov`), or any script in the series format whose lead is a named character. Set `"camera": "third"` in `film.json` (or `film.py intake SCRIPT P --camera third`; check the script with `film.py script-check SCRIPT --camera third`). What changes:
+The series is first person, but the pipeline can also shoot an ordinary drama: a script from the [story agent](https://github.com/instl999/studio-drama-pov-scriptwriter) (`export --to pov`), or any script in the series format whose lead is a named character. Set `"camera": "third"` in `film.json` (or `film.py intake SCRIPT P --camera third`; check the script with `film.py script-check SCRIPT --camera third`). What changes:
 
 - **The lead is a person like any other**: in `people`, with `body`, `voice`, `images` (and `en`, `voice_en` on H3), named in `lines`. There is no `我`, no `hands`, no `lead_voice`; `check` refuses a line by `我`.
 - **The camera** sentence of every prompt is a cinema camera at the characters' eye level, a natural 35mm view, framed between medium shots and close-ups, moving smoothly with the action, one continuous take. On H3 the English prompt says the same.
@@ -325,7 +388,8 @@ The first image of a place (`master`) is upright, 9:16, seen from the spot and h
 - It needs an ffmpeg built with subtitle rendering (libass). Not every build has it; the stock Homebrew one may not. The tools look in `$FFMPEG`, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and on PATH, use the first that has it, and stop with a plain message if there is none. `film.py doctor` shows which one was found.
 - Fonts: Songti SC Black for everything except the notice, which is Hiragino Sans GB (the subtitle renderer cannot open macOS's PingFang). Both come with macOS. Elsewhere set `FILM_SERIF`, `FILM_SANS` and `FILM_SANS_BOLD` to installed Chinese fonts.
 - In the full layout a line holds 10 characters at full size. A longer one is drawn smaller with a warning; split it into parts instead.
-- Clips smaller than the canvas are enlarged with a Lanczos filter to cover 1080×1920.
+- Clips smaller than the canvas are enlarged with a Lanczos filter to cover it (1080×1920, or 1920×1080 in the `wide` layout of a 16:9 film).
+- **16:9 films** (`"layout": "wide"`): the edit cuts the silent heads and tails (`trim_silence`), joins scenes on 0.5 s dissolves where they say so, lays the music bed, and writes `<name>.nomusic.mp4` and `<name>.sound.json` beside the cut (section 1a). A line holds 16 characters at full size.
 - **When a subtitle leaves.** The recogniser's end of a line often comes before a quiet last syllable, which took subtitles off while people were still talking (seen on 22 of 32 shots of a film outside this series). `make_cues.py` therefore follows each line on the clip's own sound until it stays quiet for 0.2 s (at most 0.9 s past the recogniser's end, never into the next line), holds 0.25 s, and closes any gap under 0.7 s between two lines so the strip does not blink off and on.
 - **Reference pictures** are uploaded once per film as JPEGs of at most 1280 pixels and reused by asset id (`.film/state.json`, `assets`); sending the full PNGs with every request timed out on a long run. `FILM_REF_UPLOAD=0` turns this off.
 

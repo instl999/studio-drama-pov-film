@@ -3,7 +3,7 @@
 
 Nothing here is specific to one computer. Every lookup can be overridden with a variable:
 FFMPEG (path to an ffmpeg built with libass), JIMENG_DRAMA_SKILL (the skill's folder),
-FILM_SFX (folder of sound effects), FILM_SERIF / FILM_SANS / FILM_SANS_BOLD (font names).
+FILM_SFX (folder of sound effects), FILM_MUSIC_DIR (the music library), FILM_SERIF / FILM_SANS / FILM_SANS_BOLD (font names).
 """
 import os
 import shutil
@@ -48,3 +48,13 @@ def skill():
 
 def sfx():
     return os.environ.get("FILM_SFX") or os.path.join(SERIES, "sfx")
+
+
+def music():
+    """The owner's mood-tagged music library (instl999/studio-drama-audio-library: bgm/<mood>/, catalog.json),
+    or "" when it is not found. Set FILM_MUSIC_DIR to its folder."""
+    for cand in (os.environ.get("FILM_MUSIC_DIR"), os.path.join(os.path.dirname(SERIES), "vendor", "studio-drama-audio-library"),
+                 "~/studio-drama-audio-library"):
+        if cand and os.path.isfile(os.path.join(os.path.expanduser(cand), "catalog.json")):
+            return os.path.expanduser(cand)
+    return ""

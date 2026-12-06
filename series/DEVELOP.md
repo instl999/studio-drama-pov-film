@@ -4,13 +4,13 @@ Use this when the owner has only an idea ("假如2010年买了比特币", "一�
 
 The owner decides direction and pays; you decide craft. Everything you write here becomes "the owner's script" the moment they approve it, and from then on it is followed word for word.
 
-For a whole series written out, a script doctor, or adapting someone's novel, the standalone [story agent](https://github.com/instl999/story-agent) goes further; its `story.py export --to pov` writes the script format this pipeline reads (section 6).
+For a whole series written out, a script doctor, or adapting someone's novel, the standalone [story agent](https://github.com/instl999/studio-drama-pov-scriptwriter) goes further; its `story.py export --to pov` writes the script format this pipeline reads (section 6).
 
 The worked example is `examples/bitcoin-2010-develop/`: an idea in one line, the brief, the setting, a three-episode outline and the first episode's script, all as they should look.
 
 ## 0. What is fixed and what the idea supplies
 
-Fixed for every film in this series, so never asked: first-person camera (the protagonist is never seen, only his hands), vertical 9:16, real-looking people, no voiceover, no music, short text-only narration lines, the locked text on screen (`series/text-styles.json`). A story that only works if we see the protagonist's face, or that needs a narrator, has to be reshaped until it works through his eyes; say so in one line if that changes the idea.
+Fixed for every film in this series, so never asked: first-person camera (the protagonist is never seen, only his hands), landscape 16:9 (since 2026-12-06; `FORMAT.md` section 1a), real-looking people, no voiceover, a music bed from the owner's library laid in the edit (the clips themselves have none), no text-only narration lines unless asked for, the locked text on screen (`series/text-styles.json`), and 60 to 110 seconds an episode. A story that only works if we see the protagonist's face, or that needs a narrator, has to be reshaped until it works through his eyes; say so in one line if that changes the idea.
 
 What first person is good at: people talking at you, reacting to you, coming round to you; a choice you make with your hands; places you walk into. Build the story out of those.
 
@@ -135,7 +135,21 @@ This is the exact format the pipeline reads. Anything else gets guessed at.
 
 How it should read:
 
-- **Length.** About four spoken characters a second, plus about five seconds a scene for movement. A 2-minute episode is about 6-10 scenes and 300-400 spoken characters. `script-check` estimates the length and compares it with the brief.
+- **Length.** About four spoken characters a second, plus about five seconds a scene for movement. **An episode runs 60 to 110 seconds, aiming at 75 to 90**: about 5 to 8 scenes and 250 to 320 spoken characters. `script-check` estimates the length and compares it with the brief.
+- **The structure of the strongest reference shorts** (`series/REFS.md`):
+  - **The hook in the first frame.** Use one of these:
+    - a hand doing the irreversible thing;
+    - a crowd already turned to you;
+    - a miracle in your palm;
+    - a stranger telling you who you are.
+
+    The premise line on screen is second person: `片头：假如你回到1998年：`.
+  - **Recognition inside 6 s.** By then the viewer knows who I am and what is at stake.
+  - **A payoff by 15 s, then one at least every 15 to 20 s, each bigger.** A payoff is something seen to turn: a crowd bowing, a contract signed, a car arriving, a doubter going quiet. Plan the ladder before writing: list the payoffs with their rough seconds at the top of the brief's notes.
+  - **The public win comes early and the private return late.** The village, the company or the sect sees it first. Then a parent, an old friend or a teacher sees it alone, quietly.
+  - **The ending calls back to the first scene.** It brings back the object, the line or the place, changed.
+  - **Others carry the stakes and the numbers.** They say them into the lens, about 190 characters a minute. I still say little.
+- **Hands at work, every scene.** Write in the `△` lines what my hands do (take, give, press, sign, shake) and one physical interaction with a person each scene: a handshake, something handed over, a hand on my shoulder.
 - **Lines.** Short, everyday, 15 characters or fewer; a longer thought is two lines with an action between. The person's job, age and era show in their words. No exclamation of feelings ("我好难过"); say the thing that hurts.
 - **The protagonist speaks little.** Others talk at him; he answers in a word or two, or with his hands. Under a third of the words are his. His few lines carry weight ("先放着", "确定", "以前他们都不来").
 - **Every scene changes something**: someone leaves, someone comes round, an object changes hands, the stakes go up. A scene where nothing changes is cut.
@@ -157,14 +171,15 @@ Fix every ERROR. "ready for intake" with notes is not done: read every note and 
 
 Before showing anything, go through the script against these, fix what fails, and repeat at most twice:
 
-1. **The first three seconds** are already the conflict: the hand doing the thing, someone reacting.
+1. **The first three seconds** are already the conflict: the hand doing the thing, someone reacting. **The first payoff lands by 15 s**, and none of the gaps between payoffs is longer than 20 s.
 2. **Every scene** has a turn: something the audience did not have at its start.
 3. **The payoff** is something you see happen (the father silent in front of the car), not something someone says happened.
 4. **The ending** lands: a last line or image that answers something from the start.
 5. **Each person** sounds like themselves; cover the names and you can still tell who speaks.
 6. **Nothing is said twice** and nobody explains what the other already knows.
 7. **It can be shot in first person**: every scene happens in front of the protagonist.
-8. **The length** is within the brief.
+8. **The length** is within the brief and within 60 to 110 seconds.
+9. **The ending calls back** to the first scene.
 
 Do not report a self-score to the owner. Report what you changed.
 

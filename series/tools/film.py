@@ -19,8 +19,9 @@
                                                     (--keep: on the H3 engine, hold the GPU for the next 15 minutes)
     python3 film.py qc      PROJECT [--only S01]    lines, length, the lead's pitch, a frame sheet and checklist
     python3 film.py review  PROJECT S05 pass|fail ["why"]   record the look-through of a shot's frame sheet
-    python3 film.py upscale PROJECT [--run]         finish "sample_up": every passed shot enlarged to 1080p by Jimeng
-    python3 film.py compose PROJECT [--final] [--out NAME]  edit plan -> cues -> video
+    python3 film.py upscale PROJECT [--run]         finishes "720p_up" and "sample_up": every passed shot enlarged to 1080p by Jimeng
+    python3 film.py compose PROJECT [--final] [--out NAME]  edit plan -> cues -> video (and NAME.nomusic.mp4 when it has music)
+    python3 film.py sheet   PROJECT [--cut FILE] [--out DIR]   a shot sheet and transcript of the cut, for a blind review
     python3 film.py cover   PROJECT [--run]         3:4 and 4:3 covers: generated key art with the title set on it
     python3 film.py status  PROJECT                 every shot: state, tries, credits; total against the cap
     python3 film.py series  SERIES [intake|check|budget|approve|run|compose|cover]
@@ -36,6 +37,12 @@ restart loses nothing.
 Two engines make the clips; a film names one in "engine": "jimeng" (the default: Seedance 2.5 through
 jimeng-novel, paid in credits) or "h3" (MiniMax H3 in ComfyUI on a rented AutoDL Art GPU, paid in yuan
 by the minute; see h3.py, comfy.py, autodl.py). Images, checks, the edit and covers are the same.
+
+A film is "aspect": "16:9" (landscape; what intake writes for every new film) or "9:16" (the vertical films made
+before the reference study, series/REFS.md). The aspect sets the clip and image ratio, the prompt's format line, the
+edit canvas and the text layout. A 16:9 film that is not finished is also held to the study's rules: shots of 4 to
+15 s, a hand action in every first-person shot, a payoff by 15 s and then at least every 20 s, 60 to 110 s in all,
+and a music bed unless "music": false.
 
 Rules the runner enforces (see series/FORMAT.md):
   - the written shot list goes to the owner first: no image, clip or preview is made until their
@@ -64,11 +71,23 @@ import check_shots as gate  # noqa: E402  (the fixed blocks live there, once)
 import env                  # noqa: E402  (where ffmpeg, the skill and the sound effects are)
 
 PRICE = {"image": 4, "draft": 9, "draft_with_video_ref": 14, "720p": 20, "1080p": 64, "upscale": 1}   # credits; video per second
-MODELS = {"sample": "Seedance_2.5_draft", "720p": "Seedance_2.5", "1080p": "Seedance_2.5_draft", "sample_up": "Seedance_2.5_draft"}
-UPSCALED = "up"                 # out/<episode>/up/<shot>.mp4: a passed 480p take enlarged to 1080p by Jimeng (finish "sample_up")
+MODELS = {"sample": "Seedance_2.5_draft", "720p": "Seedance_2.5", "1080p": "Seedance_2.5_draft", "sample_up": "Seedance_2.5_draft",
+          "720p_up": "Seedance_2.5"}
+UPSCALED = "up"                 # out/<episode>/up/<shot>.mp4: a passed take enlarged to 1080p by Jimeng (finishes "720p_up", "sample_up")
+UPSCALE_FINISHES = ("720p_up", "sample_up")
+NEW_FINISH = "720p_up"          # what intake writes for a new film: 720p takes, the passed ones upscaled to 1080p
+ASPECTS = ("16:9", "9:16")
+TITLES = {"9:16": {"premise_seconds": 7, "date_seconds": 4}, "16:9": {"premise_seconds": 3, "date_seconds": 3}}   # locked, by aspect
+LOUDNESS = {"9:16": -15, "16:9": -16}       # LUFS of the finished mix
+SECONDS = {"9:16": (5, 30), "16:9": (4, 15)}   # a shot's length, by aspect (the vertical floor of 5 s is the owner's)
+INTO = ("cut", "dissolve", "match")         # how a scene comes in (16:9)
+DISSOLVE = 0.5                              # seconds
+TRIM_PAD = 0.4                              # seconds of picture kept before the first word and after the last
+HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指尖|手)|(?:左手|右手|双手|手掌|手指|指尖)(?!机)|我(?:伸手|抬手|用手|把手|握|攥|捏|摸|按|推|拉|接过|递|拍|扶|捧|拿|抓|翻|掀|拧|敲|拎|撕|签)")
+TOUCH = re.compile(r"握手|握住|接过|递给|递过|递到|交到|交给|塞进|塞到|拍了拍|拍拍|拍在|扶住|扶起|搀|拉住|拉起|牵|搭在|搭上|碰了碰|碰到|抱住|按住|攥住|擦去|擦掉|戴上|披上|塞给")
 MAX_TRIES = 3
 ENGINES = ("jimeng", "h3")      # Seedance 2.5 through jimeng-novel; MiniMax H3 in ComfyUI on a rented GPU (h3.py)
-DEFAULT_FINISH = "720p"        # generated at 720p, enlarged to the 1080x1920 canvas in the edit
+DEFAULT_FINISH = "720p"        # a film.json with no "finish": generated at 720p, enlarged to the canvas in the edit
 SKILL = env.skill()
 FFMPEG = env.ffmpeg()
 FFPROBE = env.ffprobe()
@@ -78,6 +97,9 @@ REF_TAIL = "{{前段尾帧}}：作为本段之前的画面状态，只承接空�
 REF_PREVIS = "{{预演}}：仅参考镜头运动轨迹、景别变化与节奏，不继承其画面、人物造型、颜色和文字。"
 REF_VOICE = "{{主人公的声音}}：仅参考音色与语速，不继承内容。"
 LEAD = "我"
+# the series' default look for a 16:9 film (series/REFS.md, change 5); an era or a hard moment changes it in "styles"
+WARM_LOOK = ("写实真人电影质感，暖调电影级调色，低角度的暖色阳光或真实光源，逆光勾出人物和物件的轮廓，偶有自然的镜头光晕；"
+             "画面干净、细节清晰、景深真实，自然略广的镜头视角；冷色只在难熬的时刻短暂出现。")
 NOISE = ("哼", "哈", "嗯", "啊", "呵", "唉", "哦", "嘿")
 MEDIA = "整张画面是真人实拍的写实照片质感。"
 
@@ -133,6 +155,27 @@ class Film:
         """"first": the camera is the protagonist's eyes (the series' own form); "third": an ordinary drama."""
         return self.d.get("camera", "first")
 
+    @property
+    def aspect(self):
+        """"16:9" (landscape, written by intake for every new film) or "9:16" (the vertical films made before it)."""
+        return self.d.get("aspect", "9:16")
+
+    @property
+    def wide(self):
+        return self.aspect == "16:9"
+
+    @property
+    def test(self):
+        """A film made to test the pipeline says so in "test" (one line: what it tests); every command shows it."""
+        return self.d.get("test") or ""
+
+    def study_rules(self):
+        """The rules learned from the reference study (series/REFS.md) bind a 16:9 film that is not finished."""
+        return self.wide and not self.d.get("accepted")
+
+    def music_on(self):
+        return self.wide and self.d.get("music", True) is not False
+
     def floor(self):
         """Characters of own writing a shot needs: 3,000, or 8,000 when it is made with MiniMax H3."""
         import h3
@@ -157,8 +200,32 @@ class Film:
             out.append("finish must be one of %s" % ", ".join(MODELS))
         if self.engine not in ENGINES:
             out.append("engine must be one of %s" % ", ".join(ENGINES))
+        if self.aspect not in ASPECTS:
+            out.append("aspect must be \"16:9\" (landscape) or \"9:16\" (vertical)")
+            return out
+        if self.wide and self.engine == "h3":
+            out.append("the H3 engine is set up for vertical films only (its workflow makes 9:16); make a 16:9 film with \"engine\": \"jimeng\"")
+        low, high = SECONDS[self.aspect]
+        if self.wide and d.get("narration_lines") not in (None, True, False):
+            out.append("film.json: \"narration_lines\" is true (draw the text-only narration lines) or false (the default in 16:9)")
+        music = d.get("music")
+        if music is not None and music is not False:
+            if not self.wide:
+                out.append("film.json: \"music\" is for 16:9 films; a vertical film has no music bed")
+            elif not (isinstance(music, dict) and isinstance(music.get("stretches"), list) and music["stretches"]):
+                out.append("film.json: \"music\" is false, or {\"stretches\": [{\"from\": \"S01\", \"mood\": \"suspense\"}, ...]}")
+            else:
+                ids = [sh.get("id") for sc in d["scenes"] for sh in sc.get("shots", [])]
+                at = [ids.index(st.get("from")) if st.get("from") in ids else None for st in music["stretches"]]
+                if None in at or at != sorted(at) or len(set(at)) != len(at) or at[0] != 0:
+                    out.append("film.json: music stretches start at shots of the film, in order, the first at %s" % (ids[0] if ids else "the first shot"))
+                for st in music["stretches"]:
+                    if not st.get("mood") and not st.get("track"):
+                        out.append("film.json: music stretch from %s has no \"mood\" (a folder of the library's bgm/) or \"track\"" % st.get("from"))
         for sc in d["scenes"]:
             where = sc.get("id", "?")
+            if "into" in sc and (not self.wide or sc["into"] not in INTO):
+                out.append("%s: \"into\" is one of %s, in a 16:9 film" % (where, ", ".join(INTO)))
             if sc.get("place") not in d["places"]:
                 out.append("%s: place %r is not in places" % (where, sc.get("place")))
             if not sc.get("shots"):
@@ -169,8 +236,13 @@ class Film:
                     out.append("%s: shot id used twice" % sid)
                 seen.add(sid)
                 secs = sh.get("seconds")
-                if not isinstance(secs, int) or not 5 <= secs <= 30:
-                    out.append("%s: seconds must be a whole number from 5 to 30 (the owner's floor is 5)" % sid)
+                if not isinstance(secs, int) or not low <= secs <= high:
+                    out.append("%s: seconds must be a whole number from %d to %d%s" % (sid, low, high, " (the owner's floor is 5)" if low == 5 else ""))
+                for key in ("payoff", "hands_none"):
+                    if key in sh and not (isinstance(sh[key], str) and sh[key].strip()):
+                        out.append("%s: \"%s\" is one line saying %s" % (sid, key, "what turns in this shot" if key == "payoff" else "why my hands do nothing"))
+                if "hold" in sh and sh["hold"] not in ("head", "tail", "both"):
+                    out.append("%s: \"hold\" is head, tail or both (the silent picture kept before the first word or after the last)" % sid)
                 for alias, look in sh.get("people", {}).items():
                     if alias not in d["people"]:
                         out.append("%s: %r is not in people" % (sid, alias))
@@ -274,11 +346,13 @@ class Film:
                      % (gate.NO_MUSIC, sc["place"], sc["when"], place["sound"], sc["tone"]))
         lines += [""] + place["block"] + [""]            # the place, word for word in every shot there
         if self.camera == "third":
-            lines.append(gate.THIRD)
+            lines.append(gate.third(self.aspect))
         else:
             hands = d["hands"][sc["hands"]]
-            pov = gate.POV + (gate.POV_TAILS[0] + hands if sh.get("hands_visible", True) else gate.POV_TAILS[1])
+            pov = gate.pov(self.aspect) + (gate.POV_TAILS[0] + hands if sh.get("hands_visible", True) else gate.POV_TAILS[1])
             lines.append(pov + sh.get("hands_note", ""))
+            if self.wide:
+                lines.append(gate.POV_LOCK)
         lines += [""] + sh.get("setup", []) + [""]
         lines.append("情绪轨迹：%s生成一个由以下%d个分镜组成的视频。" % (sh["track"], len(sh["stages"])))
         for i, stage in enumerate(sh["stages"], 1):
@@ -322,10 +396,10 @@ def cmd_build(film, quiet=False):
         with open(film.path("post", "lines", sh["id"] + ".txt"), "w", encoding="utf-8") as handle:
             handle.write("\n".join(film.subtitle_parts(sh)) + "\n")
     head = ("# %s 分镜（由 film.json 生成，不要直接改这个文件）\n\n"
-            "模型 %s，比例 9:16；每个镜头是一条连续的%s长镜头，时长是整秒。台词逐字照原稿；"
+            "模型 %s，比例 %s；每个镜头是一条连续的%s长镜头，时长是整秒。台词逐字照原稿；"
             "只出字的旁白、顶部大字和日期行在合成时加，不写进提示词。\n\n"
             "| 段 | 画面 | 时长 | 主运镜 | 参考（别名=路径） | 只出字的旁白 |\n|---|---|---|---|---|---|\n%s\n\n"
-            "合计 %d 秒（%d 分 %02d 秒），%d 个镜头。\n\n" % (ep, model, "第一人称" if film.camera == "first" else "跟拍", "\n".join(rows), total,
+            "合计 %d 秒（%d 分 %02d 秒），%d 个镜头。\n\n" % (ep, model, film.aspect, "第一人称" if film.camera == "first" else "跟拍", "\n".join(rows), total,
                                                           total // 60, total % 60, len(rows)))
     with open(film.path("shots", ep + ".md"), "w", encoding="utf-8") as handle:
         handle.write(head + "\n".join(sections))
@@ -334,19 +408,23 @@ def cmd_build(film, quiet=False):
         print("wrote shots/%s.md (%d shots, %d s), post/lines/, %d image prompt file(s)" % (ep, len(rows), total, made))
 
 
-def skill_blocks():
+def skill_blocks(aspect="9:16"):
     if not SKILL:
         die("the jimeng-drama skill was not found; it comes with jimeng-novel (see AGENTS.md, Setup), or set JIMENG_DRAMA_SKILL")
     ctpl = open(os.path.join(SKILL, "templates", "cast-character.photoreal.md"), encoding="utf-8").read()
     char_fixed = ctpl[ctpl.index("【交付形态】"):ctpl.index("【标志性身份特征·解剖坐标锚定】")].rstrip() + "\n"
     stpl = open(os.path.join(SKILL, "templates", "cast-scene.photoreal.md"), encoding="utf-8").read()
     vert = stpl[stpl.index("\n## 日·主机位\n"):]
-    return char_fixed, vert[vert.index("【交付形态】"):].rstrip() + "\n"
+    place_fixed = vert[vert.index("【交付形态】"):].rstrip() + "\n"
+    if aspect == "16:9":                                # the same view from where I stand, in landscape
+        place_fixed = (place_fixed.replace("9:16 竖版", "16:9 横版").replace("9:16 矩形", "16:9 矩形")
+                       .replace("空间沿上下与前后展开，顶部与地面各占一段", "空间沿左右与前后展开，左右两侧各有具体陈设"))
+    return char_fixed, place_fixed
 
 
 def write_image_prompts(film):
     """cast/<name>.md for people and places that have no prompt file yet. A place's first image is
-    the view from where I stand (9:16); its other views are derived from that one."""
+    the view from where I stand (in the film's aspect); its other views are derived from that one."""
     d, made = film.d, 0
     os.makedirs(film.path("cast"), exist_ok=True)
     char_fixed = vert_fixed = None
@@ -355,7 +433,7 @@ def write_image_prompts(film):
         if os.path.exists(path) or "body" not in person or all(os.path.isfile(film.path(p)) for p in person.get("images", {}).values()):
             continue
         if char_fixed is None:
-            char_fixed, vert_fixed = skill_blocks()
+            char_fixed, vert_fixed = skill_blocks(film.aspect)
         text = "# %s\n\n## 设定\n\n- 外观白描：%s\n- 音色简述（视频里逐字复用）：%s\n" % (alias, person["body"], person.get("voice", ""))
         text += "\n## 默认\n\n%s\n\n%s%s\n\n%s" % (d["styles"]["asset"], person["body"], MEDIA, char_fixed)
         for look, change in person.get("variants", {}).items():
@@ -368,13 +446,13 @@ def write_image_prompts(film):
         if os.path.exists(path) or "block" not in place or all(os.path.isfile(film.path(v["image"])) for v in place.get("views", {}).values()):
             continue                                    # a prompt file is only needed for an image still to be made
         if vert_fixed is None:
-            char_fixed, vert_fixed = skill_blocks()
+            char_fixed, vert_fixed = skill_blocks(film.aspect)
         body = "".join(place["block"] + place.get("detail", [])) + MEDIA
         scene_style = next((sc.get("style") for sc in d["scenes"] if sc.get("place") == alias), None)
         style = d["styles"].get(place.get("style") or scene_style) or d["styles"].get("asset", "")
         master = place["master"]
-        text = "# %s\n\n## 设定\n\n- 第一张图是%s看出去的竖版（%s），其余朝向都从它派生。\n" % (
-            alias, "从主人公所在位置" if film.camera == "first" else "从主机位", master)
+        text = "# %s\n\n## 设定\n\n- 第一张图是%s看出去的%s（%s），其余朝向都从它派生。\n" % (
+            alias, "从主人公所在位置" if film.camera == "first" else "从主机位", "横版" if film.wide else "竖版", master)
         for view, spec in place["views"].items():
             block = vert_fixed.replace("【视角与构图】\n", "【视角与构图】\n- " + spec["vantage"] + "\n") if spec.get("vantage") else vert_fixed
             lead_in = "" if view == master else ("{{%s}}是同一空间的母版画面：材质、光源方向、色调、年代与陈设保持一致，不新增母版里不存在的大件陈设。\n\n" % alias)
@@ -420,14 +498,18 @@ def cmd_check(film):
     for line in drift:
         print("text layers: " + line)
     titles = film.d.get("titles", {})
-    want = {"premise_seconds": 7, "date_seconds": 4}
+    want = TITLES[film.aspect]
     if any(titles.get(k, v) != v for k, v in want.items()):
         print("film.json: \"titles\" must stay %s: the title and date-line timings are locked for the series (series/text-styles.json)" % want)
         drift.append("titles")
     rc = rc or (1 if drift else 0)
     lengths = [sh["seconds"] for _, sh, _ in film.shots()]
-    print("shots run %d to %d s, %.1f s on average (the rule: 5 or more, about 10 on average)"
-          % (min(lengths), max(lengths), sum(lengths) / float(len(lengths))))
+    print("shots run %d to %d s, %.1f s on average (the rule: %s)"
+          % (min(lengths), max(lengths), sum(lengths) / float(len(lengths)),
+             "4 to 15 s, about 6 to 9 on average" if film.wide else "5 or more, about 10 on average"))
+    if film.study_rules():
+        rc = study_checks(film) or rc
+    rc = sound_report(film) or rc
     if legacy:
         print("note: %d older shot(s) of this finished film are exempt from the length floor (written before it existed)" % len(legacy))
     if to_make:
@@ -447,6 +529,145 @@ def cmd_check(film):
                     print("%s: line not in the script and not listed in line_exceptions: %s" % (sh["id"], part))
                     rc = 1
         rc = script_lines_kept(film, open(film.path(src), encoding="utf-8").read()) or rc
+    return rc
+
+
+def study_checks(film):
+    """The rules a 16:9 film is held to (series/REFS.md, Step 2): hands at work, payoffs on a clock, pace and length,
+    and a music bed the library can supply. -> 1 when one fails."""
+    rc, first = 0, film.camera == "first"
+    at, starts = 0, []
+    for sc, sh, _ in film.shots():
+        starts.append((at, sh))
+        at += sh["seconds"]
+    total = at
+    for sc in film.d["scenes"]:
+        texts = {sh["id"]: " ".join(st["text"] for st in sh.get("stages", [])) for sh in sc.get("shots", []) if "raw" not in sh}
+        if first:
+            for sid, text in texts.items():
+                sh = next(x for x in sc["shots"] if x["id"] == sid)
+                if not HAND.search(text) and not sh.get("hands_none"):
+                    print("%s: my hands do nothing in any stage; give them an action (take, give, press, sign, a handshake) "
+                          "or say why not in \"hands_none\"" % sid)
+                    rc = 1
+        if texts and not any(TOUCH.search(t) for t in texts.values()) and not sc.get("interaction_none"):
+            print("%s: no physical interaction with a person in this scene (a handshake, taking or giving, a touch); "
+                  "write one into a stage, or say why not in the scene's \"interaction_none\"" % sc["id"])
+            rc = 1
+    payoffs = [(t, sh) for t, sh in starts if sh.get("payoff")]
+    if not payoffs:
+        print("no shot is marked \"payoff\": mark the shots where something turns, the first by 15 s")
+        rc = 1
+    else:
+        if payoffs[0][0] > 15:
+            print("the first payoff (%s) starts at %d s; it must start by 15 s" % (payoffs[0][1]["id"], payoffs[0][0]))
+            rc = 1
+        for (t0, a), (t1, b) in zip(payoffs, payoffs[1:]):
+            if t1 - t0 > 20:
+                print("%d s between the payoffs of %s and %s; there must be one at least every 20 s" % (t1 - t0, a["id"], b["id"]))
+                rc = 1
+        print("payoffs at %s s" % ", ".join("%d (%s)" % (t, sh["id"]) for t, sh in payoffs))
+    early = sum(1 for t, _ in starts if t < 15)
+    if early < 3:
+        print("only %d shot(s) start in the first 15 s; the opening needs three or more (inserts are allowed)" % early)
+        rc = 1
+    if not 60 <= total <= 110:
+        print("the film runs %d s as written; a 16:9 film runs 60 to 110 s" % total)
+        rc = 1
+    mean = total / float(len(starts))
+    if not 6 <= mean <= 9:
+        print("note: shots average %.1f s; the aim is 6 to 9" % mean)
+    if film.music_on():
+        if not film.d.get("music"):
+            print("no \"music\": give the stretches and their moods, {\"stretches\": [{\"from\": \"S01\", \"mood\": \"suspense\"}]}, "
+                  "or \"music\": false for a film without a bed")
+            rc = 1
+        else:
+            for st, problem in music_tracks(film, fetch=False):
+                if problem:
+                    print("music from %s: %s" % (st.get("from"), problem))
+                    rc = 1
+    return rc
+
+
+def music_library():
+    lib = env.music()
+    if not lib:
+        return "", []
+    with open(os.path.join(lib, "catalog.json"), encoding="utf-8") as handle:
+        return lib, [a for a in json.load(handle)["assets"] if a.get("kind") == "bgm"]
+
+
+def lfs_pointer(path):
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(40).startswith(b"version https://git-lfs")
+    except OSError:
+        return True
+
+
+def music_tracks(film, fetch=False):
+    """-> [(stretch, problem or None)], each stretch given "file": the track it uses. A stretch names a "mood" (a folder
+    of the library's bgm/) or a "track" (a path in the library, or in the project). The track of a mood is chosen
+    by the film's title, so it stays the same from one cut to the next, and is long enough for its stretch when the
+    library has one. With fetch, a track that is still a Git LFS pointer is fetched, that one file only."""
+    lib, assets = music_library()
+    lengths, at = {}, 0
+    for _, sh, _ in film.shots():
+        lengths[sh["id"]] = (at, sh["seconds"])
+        at += sh["seconds"]
+    stretches = film.d["music"]["stretches"]
+    out = []
+    for i, st in enumerate(stretches):
+        st = dict(st)
+        start = lengths.get(st.get("from"), (0, 0))[0]
+        end = lengths[stretches[i + 1]["from"]][0] if i + 1 < len(stretches) and stretches[i + 1].get("from") in lengths else at
+        need = end - start
+        if st.get("track"):
+            path = st["track"] if os.path.isabs(st["track"]) else (film.path(st["track"]) if os.path.isfile(film.path(st["track"])) else os.path.join(lib, st["track"]))
+        elif not lib:
+            out.append((st, "the music library is not found; set FILM_MUSIC_DIR to the clone of instl999/studio-drama-audio-library"))
+            continue
+        else:
+            pool = sorted((a for a in assets if a.get("category") == st["mood"] or st["mood"] in a.get("moods", [])), key=lambda a: a["id"])
+            if not pool:
+                moods = sorted({a.get("category") for a in assets})
+                out.append((st, "no track has the mood %r (moods: %s)" % (st["mood"], ", ".join(moods))))
+                continue
+            long_enough = [a for a in pool if a.get("duration_seconds", 0) >= need + 2] or pool
+            pick = long_enough[int(sha(film.d.get("title", "") + "|%d" % i), 16) % len(long_enough)]
+            path = os.path.join(lib, pick["path"])
+        if fetch and lfs_pointer(path) and lib and path.startswith(lib):
+            print("fetching the music track %s from the library (Git LFS, this file only)" % os.path.relpath(path, lib))
+            subprocess.run(["git", "-C", lib, "lfs", "pull", "--include", os.path.relpath(path, lib)])
+        st["file"], st["seconds"] = path, need
+        problem = None
+        if not os.path.isfile(path):
+            problem = "track not found: %s" % path
+        elif fetch and lfs_pointer(path):
+            problem = "the track is still a Git LFS pointer (git -C %s lfs pull --include %s)" % (lib, os.path.relpath(path, lib))
+        out.append((st, problem))
+    return out
+
+
+def sound_report(film):
+    """The measured sound of the latest cut, written by compose_episode.py next to it (out/<episode>.sound.json):
+    the bed is there when music is on, the loudness is within 1 LU of the target, and no line is stepped on."""
+    import glob
+    found = sorted(glob.glob(film.path("out", film.episode + "*.sound.json")), key=os.path.getmtime)
+    if not found:
+        return 0
+    path = found[-1]
+    with open(path, encoding="utf-8") as handle:
+        s = json.load(handle)
+    rc = 0
+    print("sound of %s: %s" % (s.get("cut"), s.get("summary")))
+    for fault in s.get("faults", []):
+        print("sound: " + fault)
+        rc = 1
+    if film.music_on() and not s.get("bed", {}).get("present"):
+        print("sound: music is on for this film, but the cut has no bed")
+        rc = 1
     return rc
 
 
@@ -508,7 +729,7 @@ def missing_images(film):
             if not os.path.isfile(film.path(spec["image"])):
                 master = place.get("master")
                 refs = [] if view == master else [(alias, place["views"][master]["image"])]
-                out.append(("cast/%s.%s" % (alias, view), "%s#%s" % (alias, view), "9:16", spec["image"], refs))
+                out.append(("cast/%s.%s" % (alias, view), "%s#%s" % (alias, view), film.aspect, spec["image"], refs))
     return out
 
 
@@ -523,6 +744,8 @@ def cmd_budget(film):
         ("720p", "generate straight at 720p, enlarge to 1080 in the edit (the default)", PRICE["720p"] * seconds * (1 + r)),
         ("1080p", "draft all, then export the approved drafts", PRICE["draft"] * seconds * (1 + r) + PRICE["1080p"] * seconds),
         ("sample_up", "480p samples, every passed shot upscaled to 1080p by Jimeng (fast)", PRICE["draft"] * seconds * (1 + r) + PRICE["upscale"] * seconds),
+        ("720p_up", "720p takes, every passed shot upscaled to 1080p by Jimeng (fast); the default for new films",
+         PRICE["720p"] * seconds * (1 + r) + PRICE["upscale"] * seconds),
     ]
     cap, spent = d.get("budget"), film.state.get("spent", 0)
     print("%d shots, %d s; %d image(s) still to make (%d credits); re-roll rate assumed %d%%"
@@ -542,7 +765,7 @@ def cmd_budget(film):
         return 0 if not images or (cap is not None and spent + images <= cap) else 1
     for key, what, cost in routes:
         mark = "  <- chosen" if key == d.get("finish", DEFAULT_FINISH) else ""
-        print("  %-7s about %6d credits  %s%s" % (key, round(cost + images), what, mark))
+        print("  %-9s about %6d credits  %s%s" % (key, round(cost + images), what, mark))
     chosen = dict((k, c) for k, _, c in routes)[d.get("finish", DEFAULT_FINISH)] + images
     print("cap %s, spent so far %d, this route needs about %d" % (cap if cap is not None else "not set", spent, round(chosen)))
     if cap is None:
@@ -634,7 +857,7 @@ def cmd_approve(film, words):
         die("approve needs the owner's own words, in quotes: it records their sign-off, it does not replace it")
     if cmd_check(film) != 0 and not film.d.get("accepted"):
         die("the film does not pass the gate, so there is nothing to sign off yet")
-    film.state["signoff"] = dict(shown(film), when=time.strftime("%Y-%m-%d %H:%M"), said=words.strip())
+    film.state["signoff"] = dict(shown(film), when=time.strftime("%Y-%m-%d %H:%M"), said=words.strip(), **({"test": film.test} if film.test else {}))
     film.save_state()
     print("sign-off recorded for %d shots and %d image prompt file(s): \"%s\"" % (len(film.state["signoff"]["order"]),
                                                                               len(film.state["signoff"]["images"]), words.strip()))
@@ -850,7 +1073,7 @@ def cmd_draft(film, only, run, keep=False):
             print("  stopping: the cap of %s would be passed (spent %d)" % (cap, film.state["spent"]))
             return 1
         key = "%s/%s" % (film.episode, sid)
-        params = [("duration", sh["seconds"]), ("ratio", "9:16")] + ([("resolution", "720p")] if model == "Seedance_2.5" else [])
+        params = [("duration", sh["seconds"]), ("ratio", film.aspect)] + ([("resolution", "720p")] if model == "Seedance_2.5" else [])
         if not ensure_node(film, key, "video", model, "shots/%s.md#%s" % (film.episode, sid), params, [(a, p) for a, p, _ in refs]):
             continue
         ok, credits = run_node(film, key, out_dir)
@@ -880,12 +1103,12 @@ def seconds_of(clip):
 
 
 def cmd_upscale(film, run):
-    """Finish "sample_up": every shot that passed its look-through is enlarged from 480p to 1080p by Jimeng's
+    """Finishes "720p_up" and "sample_up": every shot that passed its look-through is enlarged to 1080p by Jimeng's
     fast upscaler (about 1 credit a second), once per take. Only passed takes are paid for, so a re-take never
     costs an upscale. compose --final then uses out/<episode>/up/."""
     d = film.d
-    if d.get("finish", DEFAULT_FINISH) != "sample_up":
-        die("upscale is for a film with \"finish\": \"sample_up\" (480p samples, passed shots enlarged to 1080p)")
+    if d.get("finish", DEFAULT_FINISH) not in UPSCALE_FINISHES:
+        die("upscale is for a film with \"finish\": \"720p_up\" or \"sample_up\" (passed shots enlarged to 1080p)")
     cap, todo, waiting = d.get("budget"), [], []
     for _, sh, _ in film.shots():
         st, clip = film.shot_state(sh["id"]), clip_of(film, sh)
@@ -1098,15 +1321,51 @@ def narration_window(text, where, seconds):
     return [0.1, round(0.1 + hold, 2)] if where == "open" else [round(seconds - 0.1 - hold, 2), round(seconds - 0.1, 2)]
 
 
+def scene_into(film, shots, i):
+    """How shot i comes in (16:9): "cut", "dissolve" or "match". Inside a scene it is a cut; a scene's own "into"
+    wins; otherwise a scene comes in on a dissolve when its date line changes, and on a cut when it does not."""
+    sc, sh, n = shots[i]
+    if not film.wide or i == 0 or n > 0:
+        return "cut"
+    return sc.get("into") or ("dissolve" if sc["date"] != shots[i - 1][0]["date"] else "cut")
+
+
+def trim_rule(film, shots, i):
+    """The silent picture a 16:9 shot loses in the edit: at most TRIM_PAD s is kept before the first word and after
+    the last (more where a dissolve overlaps), unless that end of the shot is written as silent action (its first or
+    last stage has no spoken words) or the shot says "hold"."""
+    sc, sh, n = shots[i]
+    if not film.wide or not film.subtitle_parts(sh):
+        return None
+    stages = sh.get("stages") or []
+    spoken = [bool(re.search(r"“[^”]+”", st["text"])) for st in stages]
+    hold = sh.get("hold", "")
+    head = hold not in ("head", "both") and (not stages or spoken[0])
+    tail = hold not in ("tail", "both") and (not stages or spoken[-1])
+    if not (head or tail):
+        return None
+    pad_in = TRIM_PAD + (DISSOLVE if scene_into(film, shots, i) == "dissolve" else 0)
+    pad_out = TRIM_PAD + (DISSOLVE if i + 1 < len(shots) and scene_into(film, shots, i + 1) == "dissolve" else 0)
+    return {"head": head, "tail": tail, "pad_head": pad_in, "pad_tail": pad_out}
+
+
 def build_plan(film, final, out_name=None):
     d, ep = film.d, film.episode
     shots = film.shots()
     items = []
+    narrate = not film.wide or d.get("narration_lines") is True        # 16:9 films draw no narration lines unless asked
     sfx_dir, missing_sfx = film.path("post", d["sfx_dir"]) if d.get("sfx_dir") else env.sfx(), []
     for i, (sc, sh, _) in enumerate(shots):
         item = {"clip": sh.get("take", sh["id"]), "scoreboard": sc["date"], "bar": film.subtitle_parts(sh)}
+        if scene_into(film, shots, i) == "dissolve":
+            item["into"] = "dissolve"
+        trim = trim_rule(film, shots, i)
+        if trim:
+            item["trim_silence"] = trim
+        if film.music_on() and sh.get("payoff"):
+            item["lift"] = True
         narr = []
-        for where in ("open", "close"):
+        for where in ("open", "close") if narrate else ():
             entry = sh.get("narration", {}).get(where)
             if entry:
                 narr.append({"t": entry.get("t") or narration_window(entry["text"], where, sh["seconds"]), "text": entry["text"],
@@ -1115,7 +1374,10 @@ def build_plan(film, final, out_name=None):
             item["inpic"] = narr
         sfx = [dict(e) for e in sh.get("sfx", [])]
         if i + 1 < len(shots) and shots[i + 1][0]["date"] != sc["date"]:
-            sfx.append({"t": round(sh["seconds"] - 0.29, 2), "file": "scoreboard-click.mp3", "gain_db": -12})
+            if film.wide:                               # placed by make_cues from the end of the trimmed picture
+                sfx.append({"from_end": 0.29, "file": "scoreboard-click.mp3", "gain_db": -12})
+            else:
+                sfx.append({"t": round(sh["seconds"] - 0.29, 2), "file": "scoreboard-click.mp3", "gain_db": -12})
         for entry in [e for e in sfx if not os.path.isfile(os.path.join(sfx_dir, e["file"]))]:
             if entry["file"] not in missing_sfx:
                 missing_sfx.append(entry["file"])
@@ -1124,18 +1386,29 @@ def build_plan(film, final, out_name=None):
             item["sfx"] = sfx
         items.append(item)
     card = d.get("end_card")
-    clips = ep + ("/" + UPSCALED if final and d.get("finish") == "sample_up" else "")   # the final cut of a sample_up film: the 1080p takes
+    clips = ep + ("/" + UPSCALED if final and d.get("finish") in UPSCALE_FINISHES else "")   # the final cut of an upscaled film: the 1080p takes
     if card:
         end = film.path("out", clips, "END.mp4")
         if not os.path.isfile(end):
-            subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=540x960:r=24:d=%s" % card.get("seconds", 2),
+            subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=%s:r=24:d=%s" % ("960x540" if film.wide else "540x960", card.get("seconds", 2)),
                             "-pix_fmt", "yuv420p", end])
         items.append({"clip": "END", "scoreboard": card.get("text", ""), "bar": []})
-    titles = d.get("titles", {})
     name = out_name or (ep + (".mp4" if final else ".draft.mp4"))
-    plan = {"cues": "%s.cues.json" % ep, "output": "../out/" + name, "notice": d["notice"], "premise": d["premise"], "layout": "full",
-            "loudness_lufs": -15, "premise_seconds": 7, "scoreboard_seconds": 4,      # locked: series/text-styles.json
+    locked = TITLES[film.aspect]                        # locked: series/text-styles.json
+    plan = {"cues": "%s.cues.json" % ep, "output": "../out/" + name, "notice": d["notice"], "premise": d["premise"],
+            "layout": "wide" if film.wide else "full", "loudness_lufs": LOUDNESS[film.aspect],
+            "premise_seconds": locked["premise_seconds"], "scoreboard_seconds": locked["date_seconds"],
             "clips": "../out/%s" % clips, "srt": "srt", "sfx": sfx_dir, "items": items}
+    if film.test:
+        plan["_test"] = film.test
+    if film.music_on() and d.get("music"):
+        beds = []
+        ids = [sh["id"] for _, sh, _ in shots]
+        for st, problem in music_tracks(film, fetch=True):
+            if problem:
+                die("music from %s: %s" % (st.get("from"), problem))
+            beds.append({"file": st["file"], "from": ids.index(st["from"])})
+        plan["music"] = beds
     if missing_sfx:
         print("note: no sound file for %s in %s; the cut is made without %s" % (", ".join(missing_sfx), sfx_dir, "it" if len(missing_sfx) == 1 else "them"))
     os.makedirs(film.path("post"), exist_ok=True)
@@ -1145,7 +1418,7 @@ def build_plan(film, final, out_name=None):
 
 
 def cmd_compose(film, final, out_name):
-    if final and film.d.get("finish") == "sample_up":
+    if final and film.d.get("finish") in UPSCALE_FINISHES:
         missing = [sh["id"] for _, sh, _ in film.shots() if not os.path.isfile(upscaled_clip(film, sh))]
         if missing:
             die("the final cut uses the 1080p takes; not upscaled yet: %s (film.py upscale PROJECT --run)" % ", ".join(missing))
@@ -1160,7 +1433,7 @@ def cmd_compose(film, final, out_name):
         rc = subprocess.run([sys.executable, os.path.join(TOOLS, tool), arg]).returncode
         if rc:
             return rc
-    return 0
+    return sound_report(film)
 
 
 # ------------------------------------------------------------------ paper animatic
@@ -1178,9 +1451,10 @@ def cmd_preview(film):
         image = film.path(place["views"][sh.get("view") or place["master"]]["image"])
         clip = os.path.join(work, sh["id"] + ".mp4")
         frames = sh["seconds"] * 24
-        source = ["-loop", "1", "-i", image] if os.path.isfile(image) else ["-f", "lavfi", "-i", "color=c=0x30343a:s=540x960"]
-        vf = ("scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-              "zoompan=z='1+0.06*on/%d':d=%d:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=540x960:fps=24" % (frames, frames)
+        big, small = ((1920, 1080), "960x540") if film.wide else ((1080, 1920), "540x960")
+        source = ["-loop", "1", "-i", image] if os.path.isfile(image) else ["-f", "lavfi", "-i", "color=c=0x30343a:s=" + small]
+        vf = ("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,"
+              "zoompan=z='1+0.06*on/%d':d=%d:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=%s:fps=24" % (big + big + (frames, frames, small))
               if os.path.isfile(image) else "null")
         subprocess.run([FFMPEG, "-v", "error", "-y"] + source + ["-vf", vf, "-frames:v", str(frames), "-r", "24", "-pix_fmt", "yuv420p", clip])
         item = {"file": clip, "scoreboard": sc["date"]}
@@ -1205,17 +1479,19 @@ def cmd_preview(film):
         if bar:
             item["bar"] = bar
         narr = []
-        for where in ("open", "close"):
+        for where in ("open", "close") if (not film.wide or film.d.get("narration_lines") is True) else ():
             entry = sh.get("narration", {}).get(where)
             if entry:
                 t = entry.get("t") or narration_window(entry["text"], where, sh["seconds"])
                 clash = [x for x in bar if x["t"][0] < t[1] and t[0] < x["t"][1]]
-                narr.append(dict({"t": t, "text": entry["text"], "color": "white", "strip": True, "duck": False}, **({"y": 1120} if clash else {})))
+                narr.append(dict({"t": t, "text": entry["text"], "color": "white", "strip": True, "duck": False},
+                                 **({"y": 800 if film.wide else 1120} if clash else {})))
         if narr:
             item["inpic"] = narr
         items.append(item)
-    cues = {"layout": "full", "output": film.path("out", ep + ".preview.mp4"), "notice": "纸上预演 · 只看顺序和节奏 · 画面不是成片",
-            "premise": film.d["premise"], "premise_seconds": 7, "scoreboard_seconds": 4, "items": items}
+    locked = TITLES[film.aspect]
+    cues = {"layout": "wide" if film.wide else "full", "output": film.path("out", ep + ".preview.mp4"), "notice": "纸上预演 · 只看顺序和节奏 · 画面不是成片",
+            "premise": film.d["premise"], "premise_seconds": locked["premise_seconds"], "scoreboard_seconds": locked["date_seconds"], "items": items}
     path = os.path.join(work, "preview.cues.json")
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(cues, handle, ensure_ascii=False, indent=1)
@@ -1362,6 +1638,9 @@ def cmd_doctor():
     have = sorted(f for f in os.listdir(env.sfx())) if os.path.isdir(env.sfx()) else []
     row("scoreboard-click.mp3" in have, "sound effects", "%d file(s) in %s" % (len(have), env.sfx()),
         "optional: put scoreboard-click.mp3 (the click on a date change) and any effect a film names into that folder; without them the cut is made silent at those points", needed=False)
+    row(env.music(), "music library (the bed of a 16:9 film)", env.music() or "not found",
+        "clone instl999/studio-drama-audio-library (GIT_LFS_SKIP_SMUDGE=1 git clone ...) and set FILM_MUSIC_DIR to it; "
+        "the runner fetches only the tracks a film uses. A film with \"music\": false needs none", needed=False)
     import autodl
     row(os.path.isfile(autodl.TOKEN_FILE) or os.environ.get("AUTODL_TOKEN"), "AutoDL Art token (only for the H3 engine)",
         autodl.TOKEN_FILE if os.path.isfile(autodl.TOKEN_FILE) else "not set",
@@ -1414,7 +1693,7 @@ def cmd_intake(script_path, project, like=None, camera=None):
     meta = intake.header(head)
     scenes = []
     for n, sc in enumerate(found, 1):
-        scenes.append({"id": "P%02d" % n, "title": sc["title"], "date": sc["date"], "place": "", "style": "cold", "hands": "",
+        scenes.append({"id": "P%02d" % n, "title": sc["title"], "date": sc["date"], "place": "", "style": "warm", "hands": "",
                        "when": sc.get("place_hint", ""), "tone": "", "script": sc["script"], "lines": sc["lines"], "shots": []})
         if sc.get("cast"):
             scenes[-1]["cast"] = sc["cast"]
@@ -1423,14 +1702,15 @@ def cmd_intake(script_path, project, like=None, camera=None):
     total_chars = sum(len(re.sub(r"\W", "", said)) for sc in scenes for _, said in sc["lines"])
     seconds = develop.estimate(total_chars, len(scenes), len(re.findall(r"(?m)^\s*[△▲]", text)))
     film = {"title": "", "episode": meta.get("episode", "E01"), "premise": meta.get("premise", []), "notice": "AI 生成 · 虚构剧情", "script_head": head,
-            "source": os.path.relpath(kept, project), "finish": DEFAULT_FINISH, "budget": None, "reroll_rate": 0.3, "floor": 3000,
-            "titles": {"premise_seconds": 7, "date_seconds": 4}, "end_card": None, "styles": {"cold": "", "warm": "", "asset": ""},
+            "source": os.path.relpath(kept, project), "aspect": "16:9", "finish": NEW_FINISH, "budget": None, "reroll_rate": 0.3, "floor": 3000,
+            "titles": dict(TITLES["16:9"]), "end_card": None, "styles": {"warm": WARM_LOOK, "cold": "", "asset": ""},
+            "music": {"stretches": [{"from": "S01", "mood": ""}]},
             "hands": {}, "lead_voice": "", "props": {}, "people": {}, "places": {}, "line_exceptions": [], "scenes": scenes}
     if camera:
         film["camera"] = camera
     if like:                                            # a later episode: same look, same people, same places
         prev = json.load(open(os.path.join(like, "film.json"), encoding="utf-8"))
-        for key in ("camera", "styles", "hands", "lead_voice", "notice", "people", "places", "titles", "end_card", "engine", "finish", "h3",
+        for key in ("camera", "aspect", "styles", "hands", "lead_voice", "notice", "people", "places", "titles", "end_card", "engine", "finish", "h3",
                     "styles_en", "hands_en"):
             if key in prev:
                 film[key] = prev[key]
@@ -1464,11 +1744,14 @@ def cmd_intake(script_path, project, like=None, camera=None):
     proposed = ["- %s　%s" % (sc["title"], n) for sc in found for n in sc.get("narration", [])]
     sheet += (proposed or ["- （拟好后填）"]) + ["",
              "## 7. 成片规格和积分上限", "| 规格 | 做法 | 大约积分 |", "|---|---|---|",
-             "| 720p（默认） | 直接按 720p 生成，合成时放大到 1080 | %d |" % round(PRICE["720p"] * seconds * 1.3),
+             "| 720p+超分（默认） | 按 720p 生成，看过通过的镜头再用即梦快速超分到 1080p | %d |" % round(PRICE["720p"] * seconds * 1.3 + PRICE["upscale"] * seconds),
+             "| 720p | 直接按 720p 生成，合成时放大到 1080 | %d |" % round(PRICE["720p"] * seconds * 1.3),
              "| 480p | 样片直接合成，放大到 1080 | %d |" % round(PRICE["draft"] * seconds * 1.3),
              "| 1080p | 先出样片，通过后逐条导出 | %d |" % round(PRICE["draft"] * seconds * 1.3 + PRICE["1080p"] * seconds),
              "| 480p+超分 | 先出 480p 样片，看过通过的镜头再用即梦快速超分到 1080p | %d |" % round(PRICE["draft"] * seconds * 1.3 + PRICE["upscale"] * seconds), "",
-             "按 30% 重做估的。不说就按 720p；给一个积分上限，到上限就停下来问。", "",
+             "按 30% 重做估的。不说就按 720p+超分；给一个积分上限，到上限就停下来问。", "",
+             "## 8. 画幅和音乐", "默认横屏 16:9，配乐从你的音乐库按情绪挑（每段的情绪写在 film.json 的 music 里）；不要配乐就写 \"music\": false。"
+             "每次合成都另出一版没有配乐的（.nomusic.mp4）。竖屏 9:16 也能做，说一声。", "",
              "## 我要先看一眼的句子", "下面这些是脚本里没用冒号写明、或者没写清谁说的；我读稿后定，不用你管，除非我在上面问到。"]
     sheet += ["- " + u for u in unsure] or ["- 没有"]
     if quoted:
@@ -1487,7 +1770,7 @@ def main():
         sys.exit(__doc__)
     cmd, rest = argv[0], argv[1:]
     flags = [a for a in rest if a.startswith("--")]
-    pos = [a for i, a in enumerate(rest) if not a.startswith("--") and not (i and rest[i - 1] in ("--only", "--out"))]
+    pos = [a for i, a in enumerate(rest) if not a.startswith("--") and not (i and rest[i - 1] in ("--only", "--out", "--cut"))]
 
     def opt(name):
         return rest[rest.index(name) + 1] if name in rest else None
@@ -1523,6 +1806,8 @@ def main():
         sys.exit(__doc__)
     film = Film(pos[0])
     only = set((opt("--only") or "").split(",")) - {""}
+    if film.test:
+        print("TEST FILM: %s" % film.test)
     if cmd == "check":
         rc = cmd_check(film)
     elif cmd == "build":
@@ -1552,6 +1837,9 @@ def main():
         rc = cmd_preview(film)
     elif cmd == "cover":
         rc = cmd_cover(film, "--run" in flags)
+    elif cmd == "sheet":
+        import sheet
+        rc = sheet.main(film, opt("--cut"), opt("--out"))
     else:
         sys.exit(__doc__)
     sys.exit(rc)

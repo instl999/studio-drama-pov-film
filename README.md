@@ -7,7 +7,7 @@ A pipeline an AI agent can run end to end: you hand it a rough Chinese script, o
 <img src="examples/nvidia-2001/out/E01.cover.4x3.jpg" width="480" alt="4:3 cover of the example film">
 </p>
 
-- **The format**: vertical 1080×1920, first person throughout (the camera is the protagonist's eyes; an ordinary third-person drama is a setting away), every scripted line spoken inside the clip and subtitled on a black strip, short text-only narration, no voiceover, no music. Stills: [`examples/nvidia-2001/stills/`](examples/nvidia-2001/stills/).
+- **The format**: landscape 1920×1080, 60 to 110 s, first person throughout (the camera is the protagonist's eyes; an ordinary third-person drama is a setting away), every scripted line spoken inside the clip and subtitled, a visible payoff by 15 s and then at least every 20 s, a music bed from the owner's library (and a copy without it), no voiceover. Learned from 60 reference shorts: [`series/REFS.md`](series/REFS.md). The worked example is the earlier vertical form (1080×1920, a black subtitle strip, no music), which still works: stills in [`examples/nvidia-2001/stills/`](examples/nvidia-2001/stills/).
 - **The generator**: Seedance 2.5 through Jimeng's `jimeng-novel` command line (default), or MiniMax H3 (autodl.art app 252, workflow U22) on a GPU rented by the minute.
 - **The text on screen is locked**: six layers with fixed looks and positions, taken from the first film ([`series/text-styles.jpg`](series/text-styles.jpg)).
 - **The guard rails**: the script is followed word for word; nothing is generated until you have signed off the written shot list; spending stops at a cap you set; every clip is checked for its lines by speech recognition and looked at before it is used.
@@ -28,7 +28,7 @@ Or with a run of scripts that should come out as one series:
 
 A series keeps its look in one file, `series.json`: the visual language every shot shares, the format, the protagonist's voice if it recurs, and one credit cap for the whole run. Every episode reads it, and `film.py series <folder> check` fails any episode that drifts from it.
 
-For more story work than this pipeline's first episode (every episode of a series, a script doctor's report with evidence, adapting a novel, or a script for some other format or video model), use the standalone [story agent](https://github.com/instl999/story-agent). Its `export --to pov` writes scripts this pipeline takes in at Step 1.
+For more story work than this pipeline's first episode (every episode of a series, a script doctor's report with evidence, adapting a novel, or a script for some other format or video model), use the standalone [story agent](https://github.com/instl999/studio-drama-pov-scriptwriter). Its `export --to pov` writes scripts this pipeline takes in at Step 1.
 
 Everything the agent needs is in three files and one example:
 

@@ -48,7 +48,39 @@ def differences():
     same("strip bridge", lock["layers"]["subtitle"]["strip"]["bridges_gaps_up_to_s"], ce.STRIP_BRIDGE)
     same("narration range", lock["layers"]["narration"]["position"]["may_move_to_y"], list(ce.FULL_Y_RANGE))
     same("canvas", [lock["canvas"]["width"], lock["canvas"]["height"]], [ce.W, ce.H])
+    out += wide_differences(lock["wide"])
     return out, lock
+
+
+def wide_differences(lock):
+    """The 16:9 layout against its locked spec (text-styles.json, "wide")."""
+    L, out = ce.WIDE_LAYERS, []
+    pairs = {"notice": "notice", "premise": "premise", "date_line": "score", "subtitle": "bar", "narration": "bar", "super": "inpic"}
+
+    def same(what, want, have):
+        if want != have:
+            out.append("16:9 %s: locked %r, the composer has %r" % (what, want, have))
+
+    for name, layer in pairs.items():
+        want, have = lock["layers"][name], L[layer]
+        same(name + " font", want["font"], have["font"])
+        same(name + " size", want["size_px"], have["size"])
+        if "colour" in want:
+            same(name + " colour", want["colour"], "#" + have["colour"])
+        if "outline_px" in want:
+            same(name + " outline", want["outline_px"], have["outline"])
+        pos = want["position"]
+        same(name + " x", pos.get("right_edge_x", pos.get("left_x", pos.get("centre_x"))), have["x"])
+    same("premise top", lock["layers"]["premise"]["position"]["top_y"], L["premise"]["top"])
+    same("premise pitch", lock["layers"]["premise"]["position"]["line_pitch_px"], L["premise"]["pitch"])
+    same("notice top", lock["layers"]["notice"]["position"]["top_y"], L["notice"]["top"])
+    same("date line top", lock["layers"]["date_line"]["position"]["top_y_with_premise"], L["score"]["top"])
+    same("date line alone", lock["layers"]["date_line"]["position"]["top_y_alone"], L["score"]["top_alone"])
+    same("subtitle centre", lock["layers"]["subtitle"]["position"]["centre_y"], L["bar"]["mid"])
+    same("super centre", lock["layers"]["super"]["position"]["centre_y"], L["inpic"]["mid"])
+    same("narration range", lock["layers"]["narration"]["position"]["may_move_to_y"], list(ce.Y_RANGE["wide"]))
+    same("canvas", [lock["canvas"]["width"], lock["canvas"]["height"]], list(ce.CANVAS["wide"]))
+    return out
 
 
 def render_check(lock):
@@ -73,6 +105,37 @@ def render_check(lock):
         y0, y1 = m[what]
         if not any(abs(y - y0) <= 3 for y in white) or not any(abs(y - y1) <= 3 for y in white):
             out.append("%s: nothing drawn where the first film had it (rows %d-%d)" % (what, y0, y1))
+    return out + wide_render_check(lock["wide"])
+
+
+def wide_render_check(lock):
+    """Draw the 16:9 title block and a subtitle and measure where they land: no strip anywhere, the premise on the
+    left, the subtitle centred low. With measured rows in the spec, they must match within 3 px."""
+    ffmpeg, _ = ce.find_ffmpeg(None)
+    w, h = ce.CANVAS["wide"]
+    events = [("premise", "Premise", 0, 0, 30, "假如你回到1998年：", None, False), ("score", "Score", 0, 0, 30, "三年后", None, False),
+              ("bar", "Bar", 0, 0, 30, "这块地我们村不卖", None, False)]
+    with tempfile.TemporaryDirectory() as work:
+        ce.write_ass(os.path.join(work, "t.ass"), events, "wide")
+        raw = os.path.join(work, "f.raw")
+        subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "color=c=0x808080:s=%dx%d:r=30:d=0.5" % (w, h), "-vf", "ass=t.ass",
+                        "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", raw], cwd=work, check=True)
+        data = open(raw, "rb").read()
+    rows = [data[y * w:(y + 1) * w] for y in range(h)]
+    out = []
+    if any(sum(1 for v in r if v < 30) > w * 0.6 for r in rows):
+        out.append("16:9: a dark band is drawn across the frame; the layout has no strip")
+    bright = [y for y, r in enumerate(rows) if sum(1 for v in r if v > 235) > 3]
+    left = [y for y, r in enumerate(rows) if any(v > 150 and v != 0x80 for v in r[60:700]) and not any(v > 150 for v in r[1300:1880])]
+    have = {"subtitle_rows": [y for y in bright if y > 850][:1] + [y for y in bright if y > 850][-1:],
+            "premise_rows": [y for y in left if 480 < y < 640][:1] + [y for y in left if 480 < y < 640][-1:]}
+    for what, got in have.items():
+        if len(got) != 2:
+            out.append("16:9: nothing drawn for %s" % what)
+        elif lock.get("measured_on_first_render") and any(abs(a - b) > 3 for a, b in zip(got, lock["measured_on_first_render"][what])):
+            out.append("16:9 %s: drawn at %s, the spec has %s" % (what, got, lock["measured_on_first_render"][what]))
+    if not lock.get("measured_on_first_render"):
+        print("16:9 rows as drawn now (put them in text-styles.json, wide.measured_on_first_render): %s" % json.dumps(have))
     return out
 
 

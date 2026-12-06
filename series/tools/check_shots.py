@@ -7,7 +7,7 @@ Checks every `## Sxx` section of PROJECT_DIR/shots/<EPISODE>.md:
 
   length   the shot's own writing is at least --min characters (default 3000, the owner's hard
            floor). Own writing = the section without the blocks every prompt repeats: the style
-           sentence, the reference lines, the no-music sentence, the first-person sentence, the
+           sentence, the reference lines, the no-music sentence, the first-person sentence and lock, the
            hands sentence from cast/我.md, and the fixed last line. Spaces are not counted.
   timing   the stages' seconds add up to the length in the table, and the stage count is right.
   refs     every {{alias}} in the prompt has its reference line, and every file the table names
@@ -33,17 +33,34 @@ import re
 import sys
 
 NO_MUSIC = "全片没有音乐、背景音乐、配乐、器乐、旋律和氛围铺底音，只有人声、环境声和动作音效。"
-POV = ("全程第一人称主观视角单镜头、无剪辑，竖屏画面，镜头就是主人公的眼睛，视角宽，带轻微的头部晃动；"
-       "以下分镜是同一条连续镜头路径上的阶段，不是切镜，不换机位。")
+# the picture's format, by the film's "aspect"; a vertical film keeps the words it was made with
+FORMAT = {"9:16": "竖屏画面", "16:9": "横屏16:9画面"}
+POV_TEXT = ("全程第一人称主观视角单镜头、无剪辑，{format}，镜头就是主人公的眼睛，视角宽，带轻微的头部晃动；"
+            "以下分镜是同一条连续镜头路径上的阶段，不是切镜，不换机位。")
+POV = POV_TEXT.format(format=FORMAT["9:16"])
+# the first-person lock of a 16:9 film (series/REFS.md, change 10): who looks where, the views that never appear,
+# what a camera move is, and no figures on screens
+POV_LOCK = ("所有对主人公说话的人都直视镜头说话，镜头就是主人公的眼睛。画面里永远不出现主人公的正脸、侧脸、背影、后脑勺和全身，"
+            "不出现越肩镜头、第三人称跟拍、自拍视角和航拍视角。镜头的移动就是主人公在走，镜头的转向就是主人公在转头。"
+            "屏幕、纸面、招牌和包装上不出现数字和可读的文字，数字只在台词里说出来。")
 POV_TAILS = ["主人公的脸和身体不入画，只有主人公的双手从画面下沿正中伸入：",
              "主人公的脸和身体不入画；这一段主人公的双手垂在身侧或插在兜里，也不入画。"]
 # "camera": "third" in film.json: an ordinary drama, the lead seen like everyone else
-THIRD = ("全程单镜头、无剪辑，竖屏画面，一台电影摄影机在人物视线高度跟着人物拍，35毫米镜头自然不变形的视角，景别在中景和近景之间，运镜平稳；"
-         "以下分镜是同一条连续镜头路径上的阶段，不是切镜，不换机位。")
+THIRD_TEXT = ("全程单镜头、无剪辑，{format}，一台电影摄影机在人物视线高度跟着人物拍，35毫米镜头自然不变形的视角，景别在中景和近景之间，运镜平稳；"
+              "以下分镜是同一条连续镜头路径上的阶段，不是切镜，不换机位。")
+THIRD = THIRD_TEXT.format(format=FORMAT["9:16"])
 TAILS = ["画面中主人公全程不说话。",
          "声音只有角色台词、画外的主人公的声音、环境声和动作音效；不要生成 BGM，不要生成旁白字幕、台词字幕或对白字幕。",
          "声音只有角色台词、环境声和动作音效；不要生成 BGM，不要生成旁白字幕、台词字幕或对白字幕。"]
 MEDIA = "整张画面是真人实拍的写实照片质感。"
+
+
+def pov(aspect="9:16"):
+    return POV_TEXT.format(format=FORMAT[aspect])
+
+
+def third(aspect="9:16"):
+    return THIRD_TEXT.format(format=FORMAT[aspect])
 
 
 def count(text):
@@ -93,7 +110,7 @@ def main():
     exempt = set((opt("--exempt") or "").split(",")) - {""}
     pending = set((opt("--pending") or "").split(",")) - {""}
     text = open(os.path.join(project, "shots", episode + ".md"), encoding="utf-8").read()
-    fixed = [NO_MUSIC, POV, THIRD] + POV_TAILS + hands(project) + TAILS
+    fixed = [NO_MUSIC, POV_LOCK] + [f(a) for f in (pov, third) for a in FORMAT] + POV_TAILS + hands(project) + TAILS
 
     rows = {}
     for line in text.splitlines():

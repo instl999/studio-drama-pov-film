@@ -26,7 +26,18 @@ plan are relative to the plan file.
           "sfx": {"file": "recap-flash.mp3", "gain_db": -6} }
       ] }
 
-A line longer than "split_bar_over" characters (default 10 in the full layout, off otherwise)
+16:9 films ("layout": "wide") add, per item:
+          "into": "dissolve",                   # passed through: the clip comes in on a 0.5 s dissolve
+          "lift": true,                         # passed through: the music bed comes up under this clip (a payoff)
+          "trim_silence": {"head": true, "tail": true, "pad_head": 0.4, "pad_tail": 0.4},
+                                                # cut the silent picture: keep pad_head s before the first word and
+                                                # pad_tail s after the voice of the last line dies away
+          "sfx": [{"from_end": 0.29, ...}]      # an effect placed this long before the end of the trimmed clip
+and, for the whole plan, "music": [{"file": "/path/track.mp3", "from": 0}, ...] (passed through: the bed, one
+track per stretch, each from the item it starts at). An effect or narration line outside the trimmed picture is
+dropped or shortened.
+
+A line longer than "split_bar_over" characters (default 10 in the full layout, 16 in the wide one, off otherwise)
 that contains a space is shown in parts, split at its spaces, sharing the line's time by length.
 
 Rules for bar lines: the number of texts must equal the number of SRT entries for that clip;
@@ -124,7 +135,7 @@ def duration(path):
         fail("cannot read the duration of %s" % path)
 
 
-def fit_narration(entry, bar, lo, hi):
+def fit_narration(entry, bar, lo, hi, clear_y=1120):
     """A narration line on the strip shares the subtitle's place, so it gives way to speech: an
     opening line ends before the first subtitle that would overlap it, a closing line starts
     after the last. If that leaves under 0.9 s, it keeps its time and moves up clear of the strip."""
@@ -140,7 +151,7 @@ def fit_narration(entry, bar, lo, hi):
     elif b > last + 0.9:
         entry["t"] = [round(last + 0.08, 2), b]
     elif "y" not in entry:
-        entry["y"] = 1120
+        entry["y"] = clear_y
     return entry
 
 
@@ -161,8 +172,11 @@ def main():
     for key in ("layout", "loudness_lufs", "premise_seconds", "scoreboard_seconds"):   # passed through to compose_episode.py
         if key in plan:
             cues[key] = plan[key]
+    if plan.get("music"):
+        cues["music"] = [dict(m, file=rel(m["file"])) for m in plan["music"]]
     cues["items"] = []
-    split_over = plan.get("split_bar_over", 10 if plan.get("layout") == "full" else 0)
+    wide = plan.get("layout") == "wide"
+    split_over = plan.get("split_bar_over", {"full": 10, "wide": 16}.get(plan.get("layout"), 0))
     for n, item in enumerate(plan["items"]):
         where = "items[%d]" % n
         if "flash" in item:
@@ -188,6 +202,20 @@ def main():
         bar = []
         db = levels(video) if spoken and plan.get("voice_end", True) else None
         thr = loud(db) if db else None
+        silence = item.get("trim_silence")
+        if silence and spoken:                          # cut the silent picture before the first word and after the last
+            whole = (lo, hi)
+            if silence.get("head"):
+                lo = max(lo, round(spoken[0][0] - silence.get("pad_head", 0.4), 2))
+            if silence.get("tail"):
+                last = spoken[-1][1]
+                if db:
+                    last = max(last, voice_end(db, thr, last, min(hi, last + HEAR)))
+                hi = min(hi, round(last + silence.get("pad_tail", 0.4), 2))
+            if hi - lo < 1.5:                           # never cut a clip down to nothing
+                lo, hi = whole
+            if (lo, hi) != whole:
+                item = dict(item, trim=[lo, hi])
         for i, (text, (start, end, _)) in enumerate(zip(texts, spoken)):
             start = max(start, lo)
             following = max(spoken[i + 1][0], lo) if i + 1 < len(spoken) else hi
@@ -220,10 +248,28 @@ def main():
         for key in ("inpic", "mute", "gain_db"):
             if key in item:
                 out[key] = item[key]
+        for key in ("into", "lift"):
+            if key in item:
+                out[key] = item[key]
         if "inpic" in out:
-            out["inpic"] = [fit_narration(dict(e), bar, lo, hi) for e in out["inpic"]]
+            kept = []
+            for e in out["inpic"]:
+                a, b = max(e["t"][0], lo), min(e["t"][1], hi - 0.05)
+                if b - a >= 0.8:
+                    kept.append(fit_narration(dict(e, t=[round(a, 2), round(b, 2)]), bar, lo, hi, 800 if wide else 1120))
+            out["inpic"] = kept
+            if not kept:
+                del out["inpic"]
         if "sfx" in item:
-            out["sfx"] = [dict(s, file=rel(plan["sfx"], s["file"])) for s in item["sfx"]]
+            effects = []
+            for s in item["sfx"]:
+                s = dict(s, file=rel(plan["sfx"], s["file"]))
+                if "from_end" in s:
+                    s["t"] = round(max(lo, hi - s.pop("from_end")), 2)
+                if lo <= s["t"] < hi:
+                    effects.append(s)
+            if effects:
+                out["sfx"] = effects
         cues["items"].append(out)
 
     text = json.dumps(cues, ensure_ascii=False, indent=2) + "\n"

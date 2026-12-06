@@ -147,5 +147,110 @@
    218,
    276
   ]
+ },
+ "wide": {
+  "about": "The 16:9 layout (\"aspect\": \"16:9\"), learned from the reference shorts (series/REFS.md, change 2): white sans subtitles with a thin outline and no strip, a yellow second-person premise on the left for 3 s, date lines in the same yellow, the notice small in the top right. Text-only narration lines are off unless film.json says \"narration_lines\": true; then they are drawn in the subtitle look.",
+  "canvas": {
+   "width": 1920,
+   "height": 1080,
+   "fps": 30
+  },
+  "layers": {
+   "notice": {
+    "font": "Hiragino Sans GB W3",
+    "size_px": 22,
+    "colour": "#D8D8D8",
+    "outline_px": 1.5,
+    "shadow_px": 1,
+    "position": {
+     "align": "right",
+     "right_edge_x": 1872,
+     "top_y": 36
+    },
+    "timing": "the whole film"
+   },
+   "premise": {
+    "font": "Hiragino Sans GB W6",
+    "size_px": 76,
+    "colour": "#FFD83A",
+    "outline_px": 4,
+    "outline_colour": "#101010",
+    "shadow_px": 2,
+    "carries": "the film's one or two second-person premise lines (假如你…： / 当你…：)",
+    "position": {
+     "align": "left",
+     "left_x": 96,
+     "top_y": 520,
+     "line_pitch_px": 96
+    },
+    "timing": "the first 3 seconds, then gone"
+   },
+   "date_line": {
+    "font": "Hiragino Sans GB W6",
+    "size_px": 56,
+    "colour": "#FFD83A",
+    "outline_px": 3.5,
+    "outline_colour": "#101010",
+    "shadow_px": 2,
+    "carries": "a short time caption (三年后, 1998年)",
+    "position": {
+     "align": "left",
+     "left_x": 96,
+     "top_y_with_premise": 712,
+     "top_y_alone": 520
+    },
+    "timing": "3 seconds from when it changes"
+   },
+   "subtitle": {
+    "font": "Hiragino Sans GB W6",
+    "size_px": 54,
+    "colour": "#FFFFFF",
+    "outline_px": 2.5,
+    "outline_colour": "#101010",
+    "shadow_px": 2,
+    "carries": "every spoken line, one part (16 characters or fewer) at a time",
+    "strip": null,
+    "position": {
+     "align": "centre",
+     "centre_x": 960,
+     "centre_y": 928
+    },
+    "timing": "while the line is spoken"
+   },
+   "narration": {
+    "font": "Hiragino Sans GB W6",
+    "size_px": 54,
+    "colour": "#FFFFFF",
+    "position": {
+     "align": "centre",
+     "centre_x": 960,
+     "centre_y": 928,
+     "may_move_to_y": [
+      180,
+      900
+     ]
+    },
+    "timing": "off unless \"narration_lines\": true"
+   },
+   "super": {
+    "font": "Hiragino Sans GB W6",
+    "size_px": 64,
+    "position": {
+     "align": "centre",
+     "centre_x": 960,
+     "centre_y": 540
+    }
+   }
+  },
+  "measured_on_first_render": {
+   "subtitle_rows": [
+    903,
+    951
+   ],
+   "premise_rows": [
+    521,
+    591
+   ]
+  }
  }
 }

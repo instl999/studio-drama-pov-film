@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Offline test of a 16:9 film (series/REFS.md, Step 2): the landscape prompt and its first-person lock, the
+study's rules in `check`, the 720p_up finish, and the edit: trims, dissolves, the 16:9 text, the music bed,
+the no-music cut and the measured sound. Clips, speech and music are made up with ffmpeg. Spends nothing.
+
+    python3 tests/test_wide.py          ends with "all steps hold"
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+TOOLS = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(TOOLS))
+sys.path.insert(0, TOOLS)
+import env as where  # noqa: E402
+import check_shots as gate  # noqa: E402
+
+FFMPEG, FFPROBE = where.ffmpeg(), where.ffprobe()
+work = tempfile.mkdtemp(prefix="wide-")
+proj = os.path.join(work, "film")
+lib = os.path.join(work, "music")
+failures = []
+ENV = dict(os.environ, JIMENG_SERIES_HOME=os.path.join(work, "home"), FILM_MUSIC_DIR=lib)
+
+
+def check(what, ok, detail=""):
+    print("%-4s %s%s" % ("ok" if ok else "FAIL", what, "" if ok or not detail else "  -> " + detail[-700:]))
+    if not ok:
+        failures.append(what)
+
+
+def run(*args):
+    done = subprocess.run([sys.executable, os.path.join(TOOLS, "film.py")] + list(args), capture_output=True, text=True, env=ENV)
+    return done.returncode, done.stdout + done.stderr
+
+
+def ff(*args):
+    subprocess.run([FFMPEG, "-nostdin", "-v", "error", "-y"] + list(args), check=True)
+
+
+def load(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def save(path, obj):
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(obj, handle, ensure_ascii=False, indent=1)
+
+
+def probe(path):
+    out = subprocess.run([FFPROBE, "-v", "error", "-show_entries", "stream=width,height:format=duration", "-of", "json", path],
+                         capture_output=True, text=True).stdout
+    d = json.loads(out)
+    v = next(s for s in d["streams"] if "width" in s)
+    return v["width"], v["height"], float(d["format"]["duration"])
+
+
+# ---------------------------------------------------------------- a 16:9 film, nine shots, 72 s
+for d in ("cast", "out/E01", "post/srt"):
+    os.makedirs(os.path.join(proj, d))
+ff("-f", "lavfi", "-i", "color=c=0x806040:s=1280x720", "-frames:v", "1", os.path.join(proj, "cast", "院子.主机位.png"))
+ff("-f", "lavfi", "-i", "color=c=0x605040:s=1280x720", "-frames:v", "1", os.path.join(proj, "cast", "村长.默认.png"))
+
+LENGTHS = [5, 5, 6, 8, 8, 9, 9, 10, 12]
+SCENES = [("P01", "1998年", [0, 1, 2]), ("P02", "1998年", [3, 4]), ("P03", "2001年", [5, 6]), ("P04", "2001年", [7, 8])]
+PAYOFF = {1: "村长把地契推到我手里", 3: "全村人鞠躬", 5: "合同签下", 7: "车队进村", 8: "母亲接过钥匙"}
+
+
+def shot(i):
+    sec = LENGTHS[i]
+    a, b = sec // 2, sec - sec // 2
+    first = "我伸出右手接过村长递来的旧本子，他直视镜头说：“这是第%d回”" % (i + 1)
+    if i == 4:                                          # this one opens on silent action: its head is kept
+        first = "我的双手推开院门，门轴吱呀一声，院子里的人一起抬头看向镜头"
+    sh = {"id": "S%02d" % (i + 1), "seconds": sec, "people": {"村长": "默认"}, "setup": ["院子里站满了人。"],
+          "track": "从平静到心头一热。", "ending": "最后一帧停在村长的笑脸上。",
+          "stages": [{"seconds": a, "text": first}, {"seconds": b, "text": "村长握住我的手又说：“你回来了%d次”" % (i + 1)}],
+          "lines": ([] if i == 4 else [["村长", "这是第%d回" % (i + 1)]]) + [["村长", "你回来了%d次" % (i + 1)]]}
+    if i in PAYOFF:
+        sh["payoff"] = PAYOFF[i]
+    return sh
+
+
+film = {"title": "回村", "episode": "E01", "aspect": "16:9", "finish": "720p_up", "premise": ["假如你回到1998年："],
+        "notice": "AI 生成 · 虚构剧情", "floor": 20, "budget": 5000, "titles": {"premise_seconds": 3, "date_seconds": 3},
+        "test": "offline test of the 16:9 path",
+        "styles": {"warm": "暖调电影感", "asset": "写实"}, "hands": {"衬衫": "白衬衫袖口。"},
+        "music": {"stretches": [{"from": "S01", "mood": "tense"}, {"from": "S06", "mood": "triumphant"}]},
+        "people": {"村长": {"images": {"默认": "cast/村长.默认.png"}}},
+        "places": {"院子": {"master": "主机位", "views": {"主机位": {"image": "cast/院子.主机位.png"}},
+                          "block": ["空间：土院。", "光：午后。", "背景里的人：村民。"], "sound": "<鸡叫和人声>"}},
+        "scenes": []}
+for sid, date, idx in SCENES:
+    film["scenes"].append({"id": sid, "title": sid, "date": date, "place": "院子", "style": "warm", "hands": "衬衫",
+                           "when": "午后", "tone": "暖", "shots": [shot(i) for i in idx]})
+film["scenes"][3]["into"] = "match"
+save(os.path.join(proj, "film.json"), film)
+
+# a music library with one track of each mood the film asks for
+os.makedirs(os.path.join(lib, "bgm", "tense"))
+os.makedirs(os.path.join(lib, "bgm", "triumphant"))
+assets = []
+for mood, notes in (("tense", (110, 165)), ("triumphant", (196, 247, 294))):
+    path = "bgm/%s/bgm_%s.wav" % (mood, mood)
+    ff("-f", "lavfi", "-i", "aevalsrc=%s:s=48000:d=60" % "+".join("0.15*sin(2*PI*%d*t)" % n for n in notes), "-ac", "2",
+       os.path.join(lib, path))
+    assets.append({"id": "bgm_" + mood, "kind": "bgm", "path": path, "category": mood, "moods": [mood], "duration_seconds": 60})
+save(os.path.join(lib, "catalog.json"), {"schema_version": 1, "assets": assets})
+
+# ---------------------------------------------------------------- 1. the prompt and the rules
+rc, out = run("check", proj)
+check("a 16:9 film written to the study's rules passes check", rc == 0 and "0 failed" in out and "payoffs at 5 (S02)" in out, out)
+shots_md = open(os.path.join(proj, "shots", "E01.md"), encoding="utf-8").read()
+check("its prompts say landscape and carry the first-person lock",
+      "比例 16:9" in shots_md and gate.pov("16:9") in shots_md and shots_md.count(gate.POV_LOCK) == 9 and "竖屏" not in shots_md)
+check("the lock is fixed text: it does not count as a shot's own writing", "S01" in out and " 0 failed" in out)
+example = open(os.path.join(ROOT, "examples", "nvidia-2001", "shots", "E01.md"), encoding="utf-8").read() \
+    if os.path.isfile(os.path.join(ROOT, "examples", "nvidia-2001", "shots", "E01.md")) else ""
+check("a vertical film keeps its old prompt (竖屏, no lock)", not example or (gate.POV in example and gate.POV_LOCK not in example))
+
+import film as F  # noqa: E402
+f = F.Film(proj)
+os.rename(os.path.join(proj, "cast", "院子.主机位.png"), os.path.join(work, "keep.png"))
+check("a place image still to be made is a 16:9 image", [m[2] for m in F.missing_images(f)] == ["16:9"], str(F.missing_images(f)))
+os.rename(os.path.join(work, "keep.png"), os.path.join(proj, "cast", "院子.主机位.png"))
+
+
+def variant(change, expect, what):
+    d = json.loads(json.dumps(film))
+    change(d)
+    save(os.path.join(proj, "film.json"), d)
+    rc, out = run("check", proj)
+    check(what, rc != 0 and expect in out, out)
+
+
+variant(lambda d: d["scenes"][0]["shots"][0].update(stages=[{"seconds": 2, "text": "院子里的人看着镜头说：“这是第1回”"},
+                                                          {"seconds": 3, "text": "村长点点头又说：“你回来了1次”"}]),
+        "my hands do nothing", "a first-person shot whose hands do nothing fails")
+variant(lambda d: [st.update(text=st["text"].replace("握住我的手", "看着我").replace("接过", "看着")) for sh in d["scenes"][1]["shots"] for st in sh["stages"]],
+        "no physical interaction", "a scene with no physical interaction fails")
+variant(lambda d: d["scenes"][0]["shots"][1].pop("payoff"), "the first payoff (S04) starts at 16 s", "a first payoff after 15 s fails")
+variant(lambda d: [d["scenes"][2]["shots"][0].pop("payoff")], "between the payoffs", "more than 20 s between payoffs fails")
+variant(lambda d: d["scenes"][3]["shots"][1].update(seconds=16, stages=[{"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][0]["text"]},
+                                                                         {"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][1]["text"]}]),
+        "from 4 to 15", "a 16 s shot fails in 16:9")
+variant(lambda d: d["scenes"].pop(), "a 16:9 film runs 60 to 110 s", "a film under 60 s fails")
+variant(lambda d: d["music"]["stretches"][1].update(mood="nosuchmood"), "no track has the mood", "a mood the library lacks fails")
+variant(lambda d: d.update(titles={"premise_seconds": 7, "date_seconds": 4}), "locked for the series", "the 16:9 title timings are locked")
+save(os.path.join(proj, "film.json"), film)
+
+# ---------------------------------------------------------------- 2. the 720p_up finish
+rc, out = run("budget", proj)
+check("budget prices the 720p_up route and marks it chosen", "720p_up" in out and "<- chosen" in out.split("720p_up")[1].splitlines()[0], out)
+rc, out = run("upscale", proj)
+check("upscale is open to 720p_up and waits for passed shots", "not passed yet" in out, out)
+
+# ---------------------------------------------------------------- 3. the edit
+
+
+def stamp(t):
+    return "00:00:%02d,%03d" % (int(t), round((t - int(t)) * 1000))
+
+
+speech = {}
+for i, sec in enumerate(LENGTHS):
+    sid = "S%02d" % (i + 1)
+    last = max(3.1, sec - 3.0)
+    wins = ([] if i == 4 else [(1.5, 2.8)]) + [(last, last + 1.2)]
+    speech[sid] = wins
+    gate_expr = "+".join("between(t\\,%g\\,%g)" % w for w in wins)
+    ff("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=%d" % sec, "-f", "lavfi",
+       "-i", "aevalsrc=0.3*sin(2*PI*300*t)*(%s)+0.002*sin(2*PI*90*t):s=48000:d=%d" % (gate_expr, sec),
+       "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", os.path.join(proj, "out", "E01", sid + ".mp4"))
+    texts = ([] if i == 4 else ["这是第%d回" % (i + 1)]) + ["你回来了%d次" % (i + 1)]
+    with open(os.path.join(proj, "post", "srt", sid + ".srt"), "w", encoding="utf-8") as handle:
+        handle.write("\n".join("%d\n%s --> %s\n%s\n" % (k + 1, stamp(a), stamp(b), t) for k, ((a, b), t) in enumerate(zip(wins, texts))))
+
+rc, out = run("compose", proj)
+cut = os.path.join(proj, "out", "E01.draft.mp4")
+check("compose makes the 16:9 cut", rc == 0 and os.path.isfile(cut), out)
+w, h, dur = probe(cut) if os.path.isfile(cut) else (0, 0, 0)
+check("the cut is 1920x1080", (w, h) == (1920, 1080), "%dx%d" % (w, h))
+cues = load(os.path.join(proj, "post", "E01.cues.json"))
+items = cues["items"]
+check("the cue file is the wide layout with the bed", cues.get("layout") == "wide" and len(cues.get("music", [])) == 2, json.dumps(cues)[:300])
+check("only the scene whose date changes comes in on a dissolve (the match scene is a cut)",
+      [n for n, it in enumerate(items) if it.get("into") == "dissolve"] == [5], str([it.get("into") for it in items]))
+trims = [it.get("trim") for it in items]
+check("silent heads and tails are trimmed to 0.4 s around the words",
+      trims[0] is not None and abs(trims[0][0] - 1.1) < 0.05 and abs(trims[0][1] - (speech["S01"][-1][1] + 0.4)) < 0.15, str(trims[0]))
+check("a shot that opens on silent action keeps its head", trims[4] is not None and trims[4][0] == 0.0, str(trims[4]))
+check("the shot before a dissolve keeps 0.9 s after its last word", trims[4][1] > LENGTHS[4] - 1.8 + 0.85, str(trims[4]))
+expected = sum(int((t[1] - t[0]) * 30 + 0.5) / 30.0 if t else LENGTHS[k] for k, t in enumerate(trims)) - 0.5   # whole frames
+check("the cut is as long as the trimmed shots less the dissolve", abs(dur - expected) < 0.05, "%.2f vs %.2f" % (dur, expected))
+check("payoff shots lift the bed", [n for n, it in enumerate(items) if it.get("lift")] == [1, 3, 5, 7, 8], str([it.get("lift") for it in items]))
+quiet = os.path.join(proj, "out", "E01.draft.nomusic.mp4")
+check("the same film is written without the bed", os.path.isfile(quiet) and abs(probe(quiet)[2] - dur) < 0.05)
+sound = load(os.path.join(proj, "out", "E01.draft.sound.json"))
+check("the sound is measured: within 1 LU of -16, the bed there, no line stepped on",
+      not sound["faults"] and abs(sound["film"]["loudness_lufs"] + 16) <= 1 and abs(sound["nomusic"]["loudness_lufs"] + 16) <= 1
+      and sound["bed"]["present"] and sound["lines"] == 17 and not sound["stepped_on"], json.dumps(sound, ensure_ascii=False))
+rc, out = run("check", proj)
+check("check reports the measured sound of the latest cut", rc == 0 and "sound of E01.draft.mp4" in out and "lines stepped on" in out, out)
+print("     (%s)" % sound["summary"])
+
+import compose_episode as ce  # noqa: E402
+ce.BED_UNDER_DB, ce.DUCK_BED_DB = -6.0, 0.0                       # a bed louder than the voices, never ducked
+loud_cut = os.path.join(work, "loud.mp4")
+devnull = open(os.devnull, "w")
+saved = sys.stdout, sys.stderr
+sys.stdout = sys.stderr = devnull
+try:
+    ce.main([os.path.join(proj, "post", "E01.cues.json"), "-o", loud_cut])
+finally:
+    sys.stdout, sys.stderr = saved
+bad = load(os.path.join(work, "loud.sound.json"))
+check("a bed that steps on the lines is caught, line by line", len(bad["stepped_on"]) == 17 and any("under the line" in x for x in bad["faults"]),
+      json.dumps(bad, ensure_ascii=False)[:500])
+
+# ---------------------------------------------------------------- 4. the text: no strip, premise on the left
+frame = os.path.join(work, "f.raw")
+ff("-ss", "1.0", "-i", cut, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", frame)
+raw = open(frame, "rb").read()
+rows = [raw[y * 1920:(y + 1) * 1920] for y in range(1080)]
+check("no subtitle strip is drawn", not any(sum(1 for v in r if v < 12) > 1700 for r in rows[850:1000]))
+premise = [y for y in range(480, 640) if sum(1 for v in rows[y][60:700] if v > 200) > 5]
+check("the premise is drawn on the left in the middle of the frame", len(premise) > 30, str(premise[:3]))
+
+# ---------------------------------------------------------------- 5. the judging kit and the test marker
+rc, out = run("sheet", proj, "--cut", cut)
+pack_path = os.path.join(proj, "review", "E01.draft", "pack.md")
+pack = open(pack_path, encoding="utf-8").read() if os.path.isfile(pack_path) else ""
+check("sheet writes the shot sheet and the transcript", rc == 0 and os.path.isfile(os.path.join(proj, "review", "E01.draft", "shots-1.jpg"))
+      and "## shots" in pack and "这是第1回" in pack, out)
+check("the pack does not name the film, the project or the pipeline", "回村" not in pack and "film" not in pack.lower().replace("film.", ""), pack[:300])
+check("every command shows a test film is a test", out.startswith("TEST FILM: offline test of the 16:9 path"), out[:120])
+
+# ---------------------------------------------------------------- 6. intake writes a 16:9 film
+fresh = os.path.join(work, "fresh")
+rc, out = run("intake", os.path.join(ROOT, "examples", "nvidia-2001", "source", "script.txt"), fresh)
+made = load(os.path.join(fresh, "film.json")) if os.path.isfile(os.path.join(fresh, "film.json")) else {}
+check("intake writes a new film as 16:9, 720p_up, the 16:9 timings, the warm look and a music skeleton",
+      made.get("aspect") == "16:9" and made.get("finish") == "720p_up" and made.get("titles") == {"premise_seconds": 3, "date_seconds": 3}
+      and made.get("styles", {}).get("warm") == F.WARM_LOOK and "stretches" in made.get("music", {}), out)
+
+shutil.rmtree(work, ignore_errors=True)
+print("\n" + ("all steps hold" if not failures else "%d step(s) failed: %s" % (len(failures), "; ".join(failures))))
+sys.exit(1 if failures else 0)

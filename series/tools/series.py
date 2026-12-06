@@ -48,17 +48,18 @@ import os
 import re
 import sys
 
-LOCKED = ("camera", "engine", "finish", "h3", "notice", "titles", "end_card", "floor", "place_floor", "reroll_rate",
+LOCKED = ("camera", "aspect", "engine", "finish", "h3", "notice", "titles", "end_card", "floor", "place_floor", "reroll_rate",
           "lead_voice", "lead_voice_en", "lead_voice_sample")
 FILE = "series.json"
 TEMPLATE = {
     "title": "",
     "look": "",
     "camera": "first",
+    "aspect": "16:9",
     "engine": "jimeng",
-    "finish": "720p",
+    "finish": "720p_up",
     "notice": "AI 生成 · 虚构剧情",
-    "titles": {"premise_seconds": 7, "date_seconds": 4},
+    "titles": {"premise_seconds": 3, "date_seconds": 3},
     "end_card": None,
     "floor": 3000,
     "reroll_rate": 0.3,
@@ -226,6 +227,8 @@ def cmd_intake(folder, scripts):
         for key in LOCKED + ("budget",):          # the series supplies these; an episode keeps only its own story
             if is_set(s, key) or key == "budget":
                 d.pop(key, None)
+        if s.get("aspect") == "9:16":             # a vertical series has no music bed
+            d.pop("music", None)
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(d, handle, ensure_ascii=False, indent=1)
         taken.append(ep)

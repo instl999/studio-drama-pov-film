@@ -8,18 +8,22 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 |---|---|
 | `title` | The film's name |
 | `episode` | `"E01"`. Names the generated files (`shots/E01.md`, `out/E01.mp4`) |
-| `series` | `".."` for an episode of a series: the film reads `../series.json`, which supplies `camera`, `engine`, `finish`, `h3`, `notice`, `titles`, `end_card`, `floor`, `place_floor`, `reroll_rate` and (when set there) `lead_voice`; puts the series `look` in front of every style; and caps the film at what is left of the run's `budget`. Leave those keys out of the episode: one set differently fails `check`. See `series/tools/series.py` and AGENTS.md, "A run of scripts" |
+| `aspect` | `"16:9"` (landscape: what `intake` writes for every new film; series/FORMAT.md, section 1a) or `"9:16"` (vertical; a film.json without the key). Sets the clip and image ratio, the prompt's format line, the canvas and the text layout, and holds a 16:9 film that is not `accepted` to the rules of section 1a |
+| `music` | 16:9 only. `{"stretches": [{"from": "S01", "mood": "tense"}, {"from": "S06", "mood": "triumphant"}]}`: the bed under the film, one track per stretch from the shot named to the next stretch. A `mood` is a folder of the owner's library's `bgm/` (`FILM_MUSIC_DIR`); the track is picked by the film's title, so it stays the same from cut to cut, or named with `"track": "bgm/<mood>/<file>"`. `false`: no bed. On by default, so a 16:9 film without the key fails `check` until its moods are written |
+| `narration_lines` | 16:9 only. `true` draws the text-only narration lines (in the subtitle look); off by default |
+| `test` | One line when the film is made to test the pipeline, e.g. `"refs-tighten blind test, round 1, film A"`. Every command prints it, and the owner's sign-off records it |
+| `series` | `".."` for an episode of a series: the film reads `../series.json`, which supplies `camera`, `aspect`, `engine`, `finish`, `h3`, `notice`, `titles`, `end_card`, `floor`, `place_floor`, `reroll_rate` and (when set there) `lead_voice`; puts the series `look` in front of every style; and caps the film at what is left of the run's `budget`. Leave those keys out of the episode: one set differently fails `check`. See `series/tools/series.py` and AGENTS.md, "A run of scripts" |
 | `premise` | The two title lines shown for the first seconds, e.g. `["假如你在2001年", "全仓买入英伟达"]` |
 | `notice` | The AI notice, small in the top right corner for the whole video |
 | `source` | The script as plain text, e.g. `"source/nvidia-2001.txt"`. Lines are checked against it |
 | `camera` | `"first"` (default: the camera is the protagonist's eyes, the series' own form) or `"third"` (an ordinary drama: a cinema camera follows the action and the lead is seen like everyone else). See FORMAT.md, "Third person" |
 | `engine` | `"jimeng"` (default: Seedance 2.5 through `jimeng-novel`) or `"h3"` (MiniMax H3 in ComfyUI on a rented AutoDL Art GPU). See "The H3 engine" below |
-| `finish` | `"720p"` (default), `"sample"`, `"sample_up"` (480p takes, passed shots upscaled to 1080p by `film.py upscale`) or `"1080p"`; Jimeng engine only. See FORMAT.md section 8 |
+| `finish` | `"720p_up"` (what intake writes: 720p takes, passed shots upscaled to 1080p by `film.py upscale`), `"720p"` (a film.json without the key), `"sample"`, `"sample_up"` (480p takes, upscaled the same way) or `"1080p"`; Jimeng engine only. See FORMAT.md section 8 |
 | `facts` | `{"<figure as shown>": "<where it comes from>"}` for every money figure, price, multiple or percentage on screen (title, date and narration lines). `check` fails one without a source |
 | `budget` | Credit cap for this film. `null` means nothing may be generated |
 | `reroll_rate` | Share of shots expected to be redone, for pricing. `0.3` |
 | `floor` | `3000`: the length floor, a hard rule of the series. (a) a shot's whole prompt, meaning the place block plus the shot's own layer, is at least 3,000 Chinese characters; (b) the shot's own layer (`setup`, `track`, `stages`, `ending`) is at least 2,000 of them, so a long place block cannot carry a thin shot; (c) a place whose image is still to be made has at least 3,000 in `block` plus `detail`. On the H3 engine (a) is 8,000 and (b) is 5,334. `film.py check` counts all three. |
-| `titles` | `{"premise_seconds": 7, "date_seconds": 4}` |
+| `titles` | `{"premise_seconds": 3, "date_seconds": 3}` in a 16:9 film, `{"premise_seconds": 7, "date_seconds": 4}` in a vertical one; locked |
 | `end_card` | `null`, the default on both engines: the film ends on the last frame of its last shot, with no black tail. `{"seconds": 2, "text": "假如……系列"}` adds a black card after it, only when the owner asks for one |
 | `styles` | Named style sentences. `asset` is the one for people and place images; a scene names one of the others |
 | `hands` | My hands and cuffs by era, e.g. `{"2001": "三十岁男性的双手……"}`. A scene names one |
@@ -77,7 +81,9 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 }
 ```
 
-`date` is the line under the title; when it changes between scenes the new one comes up alone for `date_seconds` with a click. `intake` also leaves `script` (the scene's full text) and `lines` (the spoken lines it found, a `?` after a speaker it had to guess) as working notes; the runner does not use them once shots exist.
+`date` is the line under the title; when it changes between scenes the new one comes up alone for `date_seconds` with a click.
+
+In a 16:9 film a scene may also say `"into"`: how it comes in, `"cut"`, `"dissolve"` (0.5 s) or `"match"` (a hard cut on a matching object or gesture, written into both shots). Without it a scene whose date changes dissolves in and one whose date stays cuts in. `"interaction_none": "<why>"` excuses a scene from the rule that it has a physical interaction with a person. `intake` also leaves `script` (the scene's full text) and `lines` (the spoken lines it found, a `?` after a speaker it had to guess) as working notes; the runner does not use them once shots exist.
 
 ## shots
 
@@ -100,7 +106,10 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 }
 ```
 
-- `seconds`: a whole number from 5 to 30; `stages` must add up to it.
+- `seconds`: a whole number from 5 to 30 (from 4 to 15 in a 16:9 film); `stages` must add up to it.
+- `payoff` (16:9): one line saying what visibly turns in this shot. The first payoff starts by 15 s and there is one at least every 20 s; the music bed comes up under it.
+- `hands_none` (16:9, first person): why my hands do nothing in this shot. Without it, a stage must give them an action.
+- `hold` (16:9): `"head"`, `"tail"` or `"both"`: keep the silent picture before the first word or after the last, which the edit otherwise cuts to 0.4 s. A first or last stage without words is kept anyway.
 - `people`: who is in the shot and in which look, in the order they first appear. At most three described precisely.
 - `view`: which image of the place to attach (default: the master). `extra_views` adds a second one for a turn: `[{"alias": "证券营业部柜台·大门", "view": "日·竖·大门", "says": "转身后看到的方向"}]`.
 - `chain`: every shot after the first in a scene takes the previous shot's last frame. `false` turns that off.

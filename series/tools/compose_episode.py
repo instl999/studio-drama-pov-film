@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""compose_episode.py - assemble one vertical short-video episode from clips.
+"""compose_episode.py - assemble one short-video episode from clips (vertical, or 16:9 with "layout": "wide").
 
 Reads a JSON cue file, puts each clip (scaled / centre-cropped to 1080x810) on a
 black 1080x1920 canvas, burns the fixed text layers of series/FORMAT.md section 4
@@ -84,6 +84,26 @@ and is drawn smaller, on one line, so that it fits; and an "inpic" line may not
 share screen time with a "bar" line of the same item when their centres are
 under 150 px apart.
 
+"wide" is the 16:9 layout (series/REFS.md): every clip covers a 1920x1080 canvas, and the text is drawn the
+way the reference shorts draw it. Subtitles ("bar") are white bold sans with a thin dark outline and a soft
+shadow, no strip, centred on y=928; the premise is a yellow bold caption on the left, from the first frame for
+"premise_seconds"; date lines are in the same yellow, under the premise or, once it has left, where it was; the
+notice is small in the top right corner. "inpic" lines with "strip": true are drawn in the subtitle look, with
+no strip. "y" is allowed from 180 to 900.
+
+TRANSITIONS: a clip item with "into": "dissolve" comes in on a 0.5 s cross-dissolve of picture and sound
+over the end of the item before it (both overlap, so the film is 0.5 s shorter for each); every other change
+is a hard cut. Text and effects keep their own item's clock.
+
+MUSIC: "music": [{"file": "track.mp3", "from": 0}, {"file": "other.mp3", "from": 5}] lays a bed under the
+film, one track per stretch from the item it names to the next stretch (crossfaded over 1 s, looped if
+short). It needs "loudness_lufs". Each track is first brought to one reference loudness; the bed is set
+BED_UNDER_DB below the dialogue's loudness, ducked by DUCK_BED_DB under every subtitle line and lifted by
+LIFT_DB under items marked "lift": true (the payoffs). The film is then written twice: OUT.mp4 with the bed,
+OUT.nomusic.mp4 without it, both at the same loudness. The sound is measured and written to OUT.sound.json:
+the loudness of both against the target (within 1 LU), whether the bed is there, how far below each line
+the bed sits (a line is stepped on when the bed is less than SPEECH_OVER_BED_DB under it).
+
 FONTS and positions are the constants just below. Sizes are the height of a
 Chinese character in pixels. To use another font, add its two numbers to
 FONT_METRICS.
@@ -165,10 +185,38 @@ FULL_LAYERS = {
     "bar":     {"font": SERIF,     "size": 84, "x": 540, "mid": 1320, "align": "c",
                 "colour": "FFFFFF", "outline": 4.5, "shadow": 2, "z": 5},
 }
-LAYOUTS = {"boxed": LAYERS, "full": FULL_LAYERS}
+# The "wide" layout (16:9, 1920x1080), measured on the reference shorts (series/REFS.md): no strip, the premise
+# and date lines yellow on the left, subtitles white sans low in the centre.
+YELLOW = "FFD83A"
+WIDE_LAYERS = {
+    "notice":  {"font": SANS,      "size": 22, "x": 1872, "top": 36, "align": "r",
+                "colour": "D8D8D8", "outline": 1.5, "shadow": 1, "z": 1},
+    "premise": {"font": SANS_BOLD, "size": 76, "x": 96, "top": 520, "align": "l",
+                "colour": YELLOW, "outline": 4, "shadow": 2, "z": 2, "pitch": 96},
+    "score":   {"font": SANS_BOLD, "size": 56, "x": 96, "top": 712, "top_alone": 520, "align": "l",
+                "colour": YELLOW, "outline": 3.5, "shadow": 2, "z": 3},
+    "inpic":   {"font": SANS_BOLD, "size": 64, "x": 960, "mid": 540, "align": "c",
+                "colour": None, "outline": 3.5, "shadow": 2, "z": 4},
+    "bar":     {"font": SANS_BOLD, "size": 54, "x": 960, "mid": 928, "align": "c",
+                "colour": "FFFFFF", "outline": 2.5, "shadow": 2, "z": 5},
+}
+LAYOUTS = {"boxed": LAYERS, "full": FULL_LAYERS, "wide": WIDE_LAYERS}
+CANVAS = {"boxed": (W, H), "full": (W, H), "wide": (1920, 1080)}
+FILLED = ("full", "wide")                       # the picture covers the whole canvas and the text sits over it
 FULL_LINE_WIDTH = 900                           # full layout: warn past this, and draw the line smaller to fit
 FULL_Y_RANGE = (560, 1420)                      # full layout: allowed "y" of an inpic line
 FULL_MIN_GAP = 150                              # full layout: least distance between inpic and bar centres
+LINE_WIDTH = {"full": FULL_LINE_WIDTH, "wide": 1640}
+Y_RANGE = {"full": FULL_Y_RANGE, "wide": (180, 900)}
+MIN_GAP = {"full": FULL_MIN_GAP, "wide": 100}
+DISSOLVE_S = 0.5                                # "into": "dissolve"
+BED_REF_LUFS = -30.0                            # each music track is brought to this before the bed is built
+BED_UNDER_DB = 14.0                             # the bed's loudness under the dialogue's, where nobody speaks
+DUCK_BED_DB = -10.0                             # and further down under every subtitle line
+LIFT_DB = 4.0                                   # and up under an item marked "lift" (a payoff)
+BED_FADE = 1.0                                  # crossfade between stretches, fade at the ends (s)
+SPEECH_OVER_BED_DB = 10.0                       # a line is stepped on when the bed is less than this under it
+LOUDNESS_TOLERANCE = 1.0                        # LU
 STRIP_H = 124                                   # full layout: height of the black strip behind a subtitle line
 STRIP_BRIDGE = 0.25                             # the strip stays up across gaps between lines up to this long (s)
 
@@ -324,8 +372,8 @@ def text_width(text, size):
 def fitted_size(layout, spec, text):
     """Character height the line is drawn at: smaller than the layer's only when the full layout must shrink it."""
     width = text_width(text, spec["size"])
-    if layout == "full" and width > FULL_LINE_WIDTH:
-        return spec["size"] * FULL_LINE_WIDTH / width
+    if layout in LINE_WIDTH and width > LINE_WIDTH[layout]:
+        return spec["size"] * LINE_WIDTH[layout] / width
     return spec["size"]
 
 
@@ -338,11 +386,11 @@ def get_text(rep, where, value, layer):
         return None
     spec = LAYOUTS[rep.layout][layer]
     width = text_width(value, spec["size"])
-    if rep.layout == "full":
-        if width > FULL_LINE_WIDTH:
+    if rep.layout in LINE_WIDTH:
+        if width > LINE_WIDTH[rep.layout]:
             rep.warn(where, "about %d px wide at %d px, more than the %d px a line may take; it will be drawn "
                             "smaller, at about %d px, to fit (split the line to keep the full size)"
-                     % (width, spec["size"], FULL_LINE_WIDTH, fitted_size("full", spec, value)))
+                     % (width, spec["size"], LINE_WIDTH[rep.layout], fitted_size(rep.layout, spec, value)))
         return value
     room = W - 2 * SIDE_MARGIN if spec["align"] == "c" else W - spec["x"] - SIDE_MARGIN
     if width > room:
@@ -416,7 +464,7 @@ def get_timed(rep, where, value, rng, layer, extra=(), same_place=None):
 
 
 def parse_clip(rep, media, base, where, item):
-    check_keys(rep, item, where, ("file", "scoreboard"), ("trim", "gain_db", "bar", "inpic", "sfx", "mute"))
+    check_keys(rep, item, where, ("file", "scoreboard"), ("trim", "gain_db", "bar", "inpic", "sfx", "mute", "into", "lift"))
     path, info = get_media(rep, media, base, where + ".file", item.get("file"), "video") \
         if "file" in item else (None, None)
     length = info["duration"] if info else None
@@ -447,7 +495,12 @@ def parse_clip(rep, media, base, where, item):
         return out
 
     clip = {"kind": "clip", "file": path, "src": rng, "frames": frames, "gain_db": get_gain(rep, where, item),
-            "has_audio": bool(info and info["audio"]), "score": [], "bar": [], "inpic": [], "env": [], "sfx": []}
+            "has_audio": bool(info and info["audio"]), "score": [], "bar": [], "inpic": [], "env": [], "sfx": [],
+            "into": item.get("into", "cut"), "lift": item.get("lift", False)}
+    if clip["into"] not in ("cut", "dissolve"):
+        rep.err(where + ".into", "must be \"cut\" or \"dissolve\"")
+    if not isinstance(clip["lift"], bool):
+        rep.err(where + ".lift", "must be true or false")
 
     board = item.get("scoreboard", "")
     if isinstance(board, str):
@@ -465,14 +518,16 @@ def parse_clip(rep, media, base, where, item):
     bars = spans(get_timed(rep, where + ".bar", item.get("bar", []), rng, "bar"), "bar")
     clip["bar"] = [(f0, f1, e["text"]) for f0, f1, e in bars]
 
-    full = rep.layout == "full"                 # only the full layout knows "y" and "strip"
+    full = rep.layout in FILLED                 # only the full and wide layouts know "y" and "strip"
+    layers = LAYOUTS[rep.layout]
+    y_range, min_gap = Y_RANGE.get(rep.layout), MIN_GAP.get(rep.layout)
 
     def height(entry):                          # where a full-layout in-picture line is drawn
         own = entry.get("y")
-        return own if is_number(own) else FULL_LAYERS["bar" if entry.get("strip") is True else "inpic"]["mid"]
+        return own if is_number(own) else layers["bar" if entry.get("strip") is True else "inpic"]["mid"]
 
     def collide(one, other):                    # a super and a narration strip may be up together, apart
-        return abs(height(one) - height(other)) < FULL_MIN_GAP
+        return abs(height(one) - height(other)) < min_gap
 
     for f0, f1, e in spans(get_timed(rep, where + ".inpic", item.get("inpic", []), rng, "inpic",
                                      extra=(("color", True), ("duck", False))
@@ -492,20 +547,20 @@ def parse_clip(rep, media, base, where, item):
             if not isinstance(strip, bool):
                 rep.err(here + ".strip", "must be true or false")
                 strip = False
-            bar_y = FULL_LAYERS["bar"]["mid"]
-            y = e["entry"].get("y", bar_y if strip else FULL_LAYERS["inpic"]["mid"])
-            if not is_number(y) or not FULL_Y_RANGE[0] <= y <= FULL_Y_RANGE[1]:
+            bar_y = layers["bar"]["mid"]
+            y = e["entry"].get("y", bar_y if strip else layers["inpic"]["mid"])
+            if not is_number(y) or not y_range[0] <= y <= y_range[1]:
                 rep.err(here + ".y", "must be a number from %d to %d (the vertical centre of the line, in pixels), got %s"
-                        % (FULL_Y_RANGE[0], FULL_Y_RANGE[1], json.dumps(y, ensure_ascii=False)))
+                        % (y_range[0], y_range[1], json.dumps(y, ensure_ascii=False)))
                 y = None
             for b0, b1, b in bars if y is not None else ():
-                if f0 < b1 and b0 < f1 and abs(y - bar_y) < FULL_MIN_GAP:
+                if f0 < b1 and b0 < f1 and abs(y - bar_y) < min_gap:
                     rep.err(here, "narration %s (t [%g, %g], y %g) and subtitle %s.bar[%d] %s (t [%g, %g], y %d) are on "
                                   "screen at the same time with their centres %g px apart; they need %d px or more. "
                                   "Change this line's \"y\" or its time"
                             % (json.dumps(e["text"], ensure_ascii=False), e["a"], e["b"], y, where, b["n"],
                                json.dumps(b["text"], ensure_ascii=False), b["a"], b["b"], bar_y, abs(y - bar_y),
-                               FULL_MIN_GAP))
+                               min_gap))
         clip["inpic"].append((f0, f1, e["text"], colour, y, strip))
         if duck is True and rng:
             clip["env"].append((e["a"] - rng[0], e["b"] - rng[0], 1 - 10 ** (DUCK_DB / 20.0), DUCK_FADE))
@@ -603,14 +658,14 @@ def load_cues(cue_path, media, output_override):
 
     rep, base = Report(), os.path.dirname(os.path.abspath(cue_path))
     episode = {"premise": [], "notice": "", "items": [], "output": None, "layout": "boxed", "loudness": None,
-               "premise_seconds": None, "scoreboard_seconds": None}
+               "premise_seconds": None, "scoreboard_seconds": None, "music": []}
     if not check_keys(rep, data, "", ("premise", "notice", "items"),
-                      ("output", "layout", "loudness_lufs", "premise_seconds", "scoreboard_seconds")):
+                      ("output", "layout", "loudness_lufs", "premise_seconds", "scoreboard_seconds", "music")):
         return episode, rep
 
     layout = data.get("layout", "boxed")        # first: every text check below depends on it
     if not (isinstance(layout, str) and layout in LAYOUTS):
-        rep.err("layout", "unknown layout %s (use \"boxed\" or \"full\")" % json.dumps(layout, ensure_ascii=False))
+        rep.err("layout", "unknown layout %s (use \"boxed\", \"full\" or \"wide\")" % json.dumps(layout, ensure_ascii=False))
         return episode, rep
     episode["layout"] = rep.layout = layout
     if "loudness_lufs" in data:
@@ -671,10 +726,39 @@ def load_cues(cue_path, media, output_override):
             episode["items"].append(flash)
 
     offset = 0
-    for item in episode["items"]:
+    for n, item in enumerate(episode["items"]):
+        item["overlap"] = 0
+        if item.get("into") == "dissolve":
+            item["overlap"] = to_frames(DISSOLVE_S)
+            if n == 0 or item["overlap"] * 2 > min(item["frames"], episode["items"][n - 1]["frames"]):
+                rep.err("items[%d].into" % n, "a dissolve needs an item before it, and both items longer than %g s" % (2 * DISSOLVE_S))
+                item["overlap"] = 0
+        offset -= item["overlap"]
         item["offset"] = offset
         offset += item["frames"]
     episode["frames"] = offset
+
+    beds = data.get("music", [])
+    if not isinstance(beds, list):
+        rep.err("music", "must be a list of {\"file\": .., \"from\": item number}")
+        beds = []
+    if beds and episode["loudness"] is None:
+        rep.err("music", "a music bed needs \"loudness_lufs\": the bed is set against the dialogue in the loudness pass")
+    last = -1
+    for n, entry in enumerate(beds):
+        here = "music[%d]" % n
+        if not check_keys(rep, entry, here, ("file", "from"), ()):
+            continue
+        path = get_media(rep, media, base, here + ".file", entry["file"], "audio")[0]
+        at = entry["from"]
+        if not (isinstance(at, int) and not isinstance(at, bool) and last < at < len(episode["items"])):
+            rep.err(here + ".from", "must be an item number after the previous stretch's (0 for the first item)")
+            continue
+        if n == 0 and at != 0:
+            rep.err(here + ".from", "the first stretch starts at item 0")
+        last = at
+        if path:
+            episode["music"].append({"file": path, "from": at})
     return episode, rep
 
 
@@ -706,7 +790,7 @@ def collect_events(episode):
     y is the vertical centre a full-layout "inpic" line is drawn at, None everywhere else; strip says
     the line sits on a black strip (full layout: every subtitle, and narration marked "strip")."""
     total, events, board = episode["frames"], [], []
-    full = episode["layout"] == "full"
+    full = episode["layout"] == "full"              # only the vertical full layout draws a strip
     if episode["notice"]:
         events.append(("notice", "Notice", 0, 0, total, episode["notice"], None, False))
     hold = episode.get("premise_seconds")
@@ -724,7 +808,7 @@ def collect_events(episode):
             events.append(("bar", "Bar", 0, off + f0, off + f1, text, None, full))
         for f0, f1, text, colour, y, strip in item.get("inpic", []):
             if strip:                           # narration in the subtitle look, at its own height
-                events.append(("bar", "Bar", 0, off + f0, off + f1, text, y, True))
+                events.append(("bar", "Bar", 0, off + f0, off + f1, text, y, full))
             else:
                 events.append(("inpic", "Inpic" + str(colour).capitalize(), 0, off + f0, off + f1, text, y, False))
     brief = episode.get("scoreboard_seconds")
@@ -733,11 +817,16 @@ def collect_events(episode):
         if brief is not None:                   # a date line comes up when it changes, then leaves
             f1 = min(f1, f0 + to_frames(hold if (f0 == 0 and hold is not None) else brief))
         events.append(("score", "Score", 0, f0, f1, text, alone if f0 >= premise_end else None, False))
+    subs = sorted((e for e in events if e[0] == "bar" and e[6] is None), key=lambda e: e[3])
+    for a, b in zip(subs, subs[1:]):            # across a dissolve two items' lines may meet: the earlier gives way
+        if b[3] < a[4]:
+            events[events.index(a)] = a[:4] + (b[3],) + a[5:]
     return [e for e in events if e[4] > e[3]]
 
 
 def write_ass(path, events, layout):
     layers, styles = LAYOUTS[layout], []
+    W, H = CANVAS[layout]
     for layer, name, colour in [("notice", "Notice", None), ("premise", "Premise", None),
                                 ("score", "Score", None), ("bar", "Bar", None)] \
             + [("inpic", "Inpic" + key.capitalize(), value) for key, value in ACCENTS.items()]:
@@ -788,6 +877,7 @@ def write_ass(path, events, layout):
 def check_fonts(ffmpeg, workdir, events, layout):
     """Draw every line once and read libass's log. -> (fonts used, warnings, errors)."""
     layers = LAYOUTS[layout]
+    W, H = CANVAS[layout]
     once = sorted(set((layer, style, line_no, 0, 1, text, None, False)
                       for layer, style, line_no, _, _, text, _, _ in events))
     write_ass(os.path.join(workdir, "fontcheck.ass"), once, layout)
@@ -847,8 +937,10 @@ def build_command(ffmpeg, episode, out_path, preset, crf, lossless_audio=False):
     """The one ffmpeg call that renders the episode. lossless_audio: write the mix as PCM in MOV,
     for the loudness pass to encode once, instead of AAC in MP4."""
     inputs, graph, segments, effects = [], [], [], []
-    full = episode["layout"] == "full"
+    full = episode["layout"] in FILLED
+    W, H = CANVAS[episode["layout"]]
     pic_w, pic_h = (W, H) if full else (PIC_W, PIC_H)       # scale to cover, crop the overflow evenly
+    joins = []                                              # per item: (its segment labels, its frames, its overlap)
     fit = ("scale=w='max(2,trunc(iw*sar/2)*2)':h=ih,setsar=1,"
            "scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d,setsar=1,format=yuv420p"
            % (pic_w, pic_h, pic_w, pic_h))
@@ -879,13 +971,17 @@ def build_command(ffmpeg, episode, out_path, preset, crf, lossless_audio=False):
             else:
                 silence(frames, "a%d" % n)
             segments.append("[v%d][a%d]" % (n, n))
+            joins.append((["[v%d][a%d]" % (n, n)], frames, item.get("overlap", 0)))
         else:
+            own = []
             for k, (path, at) in enumerate(item["stills"]):
                 src = add_input(path, at, 1.0)
                 graph.append("[%d:v:0]fps=%d,trim=end_frame=1,tpad=stop_mode=clone:stop=%d,setpts=PTS-STARTPTS,%s[v%d_%d]"
                              % (src, FPS, item["each"] - 1, fit, n, k))
                 silence(item["each"], "a%d_%d" % (n, k))
                 segments.append("[v%d_%d][a%d_%d]" % (n, k, n, k))
+                own.append("[v%d_%d][a%d_%d]" % (n, k, n, k))
+            joins.append((own, item["frames"], 0))
         for at, path, gain_db in item["sfx"]:
             src = add_input(path)
             delay = item["offset"] * SPF + int(round(at * SR))
@@ -896,7 +992,28 @@ def build_command(ffmpeg, episode, out_path, preset, crf, lossless_audio=False):
             effects.append("[%s]" % label)
 
     total = episode["frames"]
-    graph.append("%sconcat=n=%d:v=1:a=1[vcat][acat]" % ("".join(segments), len(segments)))
+    if not any(overlap for _, _, overlap in joins):
+        graph.append("%sconcat=n=%d:v=1:a=1[vcat][acat]" % ("".join(segments), len(segments)))
+    else:                                       # joined pair by pair: a cut is a concat, a dissolve an xfade and an acrossfade
+        heads = []
+        for n, (own, frames, overlap) in enumerate(joins):
+            if len(own) == 1:
+                heads.append((own[0][1:own[0].index("]")], own[0][own[0].index("][") + 2:-1], frames, overlap))
+            else:
+                graph.append("%sconcat=n=%d:v=1:a=1[jv%d][ja%d]" % ("".join(own), len(own), n, n))
+                heads.append(("jv%d" % n, "ja%d" % n, frames, overlap))
+        v, a, length = heads[0][0], heads[0][1], heads[0][2]
+        for n, (nv, na, frames, overlap) in enumerate(heads[1:], 1):
+            last = n == len(heads) - 1
+            ov, oa = ("vcat", "acat") if last else ("xv%d" % n, "xa%d" % n)
+            if overlap:                         # xfade wants both sides on one timebase; a concat gives 1/1000000
+                graph.append("[%s]settb=1/%d[tb%da];[%s]settb=1/%d[tb%db]" % (v, FPS, n, nv, FPS, n))
+                graph.append("[tb%da][tb%db]xfade=transition=fade:duration=%s:offset=%s[%s]"
+                             % (n, n, num(overlap / float(FPS)), num((length - overlap) / float(FPS)), ov))
+                graph.append("[%s][%s]acrossfade=ns=%d:c1=tri:c2=tri[%s]" % (a, na, overlap * SPF, oa))
+            else:
+                graph.append("[%s][%s][%s][%s]concat=n=2:v=1:a=1[%s][%s]" % (v, a, nv, na, ov, oa))
+            v, a, length = ov, oa, length + frames - overlap
     graph.append("[vcat]fps=%d,%sass=f=cues.ass,trim=end_frame=%d[vout]"
                  % (FPS, "" if full else "pad=%d:%d:0:%d:color=black," % (W, H, PIC_TOP), total))
     mix = "[acat]%samix=inputs=%d:duration=first:dropout_transition=0:normalize=0," \
@@ -928,7 +1045,7 @@ def measure_loudness(ffmpeg, path):
         raise Fail("could not measure the loudness of %s:\n%s" % (path, run.stderr[-1500:]))
 
 
-def finish_loudness(ffmpeg, episode, mix_path, out_path, verbose):
+def finish_loudness(ffmpeg, episode, mix_path, out_path, verbose, label="Loudness"):
     """Bring the rendered mix to the cue file's "loudness_lufs": measure, one fixed gain, a limiter.
 
     The picture is copied as it is; only the sound is encoded, once. Prints the before and after."""
@@ -948,8 +1065,8 @@ def finish_loudness(ffmpeg, episode, mix_path, out_path, verbose):
     if subprocess.run(command).returncode != 0:
         raise Fail("ffmpeg failed in the loudness pass (its message is above); nothing written to %s" % out_path)
     after, after_peak = measure_loudness(ffmpeg, out_path)
-    print("Loudness: mix %.1f LUFS, true peak %.1f dBTP; gain %+.1f dB, limiter at %g dBFS, picture copied"
-          % (before, before_peak, gain, LOUDNESS_CEILING_DB))
+    print("%s: mix %.1f LUFS, true peak %.1f dBTP; gain %+.1f dB, limiter at %g dBFS, picture copied"
+          % (label, before, before_peak, gain, LOUDNESS_CEILING_DB))
     print("          final %.1f LUFS, true peak %.1f dBTP (target %g LUFS)" % (after, after_peak, target))
     if measurable and abs(after - target) > 1.0:
         print("warning: the final loudness is %.1f LU from the target; one fixed gain cannot bring it closer "
@@ -957,12 +1074,131 @@ def finish_loudness(ffmpeg, episode, mix_path, out_path, verbose):
     if after_peak > TRUE_PEAK_MAX_DB:
         print("warning: the final true peak is %.1f dBTP, above %g dBTP" % (after_peak, TRUE_PEAK_MAX_DB),
               file=sys.stderr)
+    return after, after_peak
+
+
+def speech_windows(episode, events):
+    """-> merged [(start s, end s)] of every subtitle line on the episode timeline, with a little air around it."""
+    spans = sorted((max(0.0, e[3] / float(FPS) - 0.15), e[4] / float(FPS) + 0.25) for e in events if e[0] == "bar")
+    out = []
+    for a, b in spans:
+        if out and a - out[-1][1] < 0.6:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def window_terms(windows, depth, fade):
+    """A volume expression: 1, times (1 - depth) inside each window, faded over `fade` s inside it."""
+    terms = []
+    for a, b in windows:
+        f = min(fade, (b - a) / 2.0)
+        terms.append("(1-%s*clip((t-%s)/%s,0,1)*clip((%s-t)/%s,0,1))" % (num(depth), num(a), num(f), num(b), num(f)))
+    return terms
+
+
+def build_bed(ffmpeg, episode, events, bed_path, verbose):
+    """Render the music bed alone (PCM), exactly as long as the film: each stretch's track brought to BED_REF_LUFS,
+    looped if short, crossfaded into the next, ducked under speech and lifted under "lift" items."""
+    total = episode["frames"] * SPF
+    items, beds = episode["items"], episode["music"]
+    inputs, graph, labels, tracks = [], [], [], []
+    for k, bed in enumerate(beds):
+        loud = measure_loudness(ffmpeg, bed["file"])[0]
+        norm = BED_REF_LUFS - loud if math.isfinite(loud) and loud > -69 else 0.0
+        start = items[bed["from"]]["offset"] * SPF
+        end = items[beds[k + 1]["from"]]["offset"] * SPF + int(BED_FADE * SR) if k + 1 < len(beds) else total
+        length = max(end - start, SR)
+        fade_in = 0.3 if k == 0 else BED_FADE
+        fade_out = 1.5 if k + 1 == len(beds) else BED_FADE
+        inputs += ["-stream_loop", "-1", "-i", bed["file"]]
+        graph.append("[%d:a:0]aresample=%d,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=end_sample=%d,asetpts=N/SR/TB,"
+                     "afade=t=in:d=%s,afade=t=out:st=%s:d=%s,volume=%sdB%s[b%d]"
+                     % (k, SR, length, num(fade_in), num(length / float(SR) - fade_out), num(fade_out), num(norm),
+                        ",adelay=delays=%dS:all=1" % start if start else "", k))
+        labels.append("[b%d]" % k)
+        tracks.append({"file": os.path.basename(bed["file"]), "from_s": round(start / float(SR), 2), "loudness": round(loud, 1)})
+    duck = window_terms(speech_windows(episode, events), 1 - 10 ** (DUCK_BED_DB / 20.0), 0.12)
+    lift_windows = [(it["offset"] / float(FPS), (it["offset"] + it["frames"]) / float(FPS)) for it in items if it.get("lift")]
+    lift = ["(1+%s*clip((t-%s)/0.8,0,1)*clip((%s-t)/0.8,0,1))" % (num(10 ** (LIFT_DB / 20.0) - 1), num(a), num(b)) for a, b in lift_windows]
+    shape = "*".join(duck + lift) or "1"
+    mix = ("%samix=inputs=%d:duration=longest:dropout_transition=0:normalize=0," % ("".join(labels), len(labels))
+           if len(labels) > 1 else labels[0])
+    graph.append("%sapad=whole_len=%d,atrim=end_sample=%d,asetpts=N/SR/TB,volume='%s':eval=frame[bed]" % (mix, total, total, shape))
+    command = [ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "warning" if verbose else "error"] + inputs + [
+        "-filter_complex", ";".join(graph), "-map", "[bed]", "-c:a", "pcm_f32le", "-ar", str(SR), "-ac", "2", bed_path]
+    if subprocess.run(command).returncode != 0:
+        raise Fail("ffmpeg failed while building the music bed (its message is above)")
+    return tracks
+
+
+def mix_bed(ffmpeg, mix_path, bed_path, gain_db, out_path, total_samples):
+    """The film's picture and dialogue with the bed under it at gain_db: lossless, for the loudness pass."""
+    command = [ffmpeg, "-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-i", mix_path, "-i", bed_path,
+               "-filter_complex", "[1:a]volume=%sdB[b];[0:a][b]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,"
+               "atrim=end_sample=%d[a]" % (num(gain_db), total_samples),
+               "-map", "0:v:0", "-map", "[a]", "-c:v", "copy", "-c:a", "pcm_f32le", "-ar", str(SR), "-ac", "2", "-f", "mov", out_path]
+    if subprocess.run(command).returncode != 0:
+        raise Fail("ffmpeg failed while laying the bed under the dialogue")
+
+
+def levels_db(ffmpeg, path, windows, gain_db=0.0):
+    """RMS level in dBFS of a file's sound inside each (start, end) window."""
+    import array
+    raw = subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", "8000",
+                          "-f", "s16le", "-"], capture_output=True).stdout
+    pcm = array.array("h")
+    pcm.frombytes(raw[:len(raw) // 2 * 2])
+    out = []
+    for a, b in windows:
+        part = pcm[int(a * 8000):int(b * 8000)]
+        energy = sum(x * x for x in part) / float(len(part) or 1)
+        out.append(10 * math.log10(energy / 32768.0 ** 2) + gain_db if energy > 0 else -120.0)
+    return out
+
+
+def sound_check(ffmpeg, episode, events, dial_path, bed_path, bed_gain, finals, tracks):
+    """The measured sound of a finished film: loudness against the target, the bed, the lines it might step on."""
+    target, faults = episode["loudness"], []
+    report = {"target_lufs": target, "tolerance_lu": LOUDNESS_TOLERANCE}
+    for key, (loud, peak) in finals.items():
+        report[key] = {"loudness_lufs": round(loud, 1), "true_peak_dbtp": round(peak, 1)}
+        if abs(loud - target) > LOUDNESS_TOLERANCE:
+            faults.append("%s is %.1f LUFS, %.1f LU from the target of %g" % (key, loud, abs(loud - target), target))
+    lines = [(e[3] / float(FPS), e[4] / float(FPS), e[5]) for e in events if e[0] == "bar"]
+    report["lines"] = len(lines)
+    if bed_path:
+        dial = levels_db(ffmpeg, dial_path, [(a, b) for a, b, _ in lines])
+        bed = levels_db(ffmpeg, bed_path, [(a, b) for a, b, _ in lines], bed_gain)
+        steps = [(round(d - m, 1), a, text) for d, m, (a, b, text) in zip(dial, bed, lines)]
+        stepped = [s for s in steps if s[0] < SPEECH_OVER_BED_DB]
+        span = episode["frames"] / float(FPS)
+        cover = levels_db(ffmpeg, bed_path, [(t, t + 0.5) for t in [x * 0.5 for x in range(int(span * 2))]], bed_gain)
+        present = sum(1 for v in cover if v > -60) / float(len(cover) or 1)
+        dial_i, bed_i = measure_loudness(ffmpeg, dial_path)[0], measure_loudness(ffmpeg, bed_path)[0] + bed_gain
+        report["bed"] = {"present": present >= 0.8, "coverage": round(present, 2), "lu_under_dialogue": round(dial_i - bed_i, 1),
+                         "tracks": tracks, "least_margin_db": min(s[0] for s in steps) if steps else None}
+        report["stepped_on"] = [{"at_s": round(a, 2), "margin_db": m, "line": t} for m, a, t in stepped]
+        if present < 0.8:
+            faults.append("the bed is audible for only %d%% of the film" % round(present * 100))
+        for m, a, text in stepped:
+            faults.append("the bed is only %.1f dB under the line at %.1f s (%s); it needs %g" % (m, a, text, SPEECH_OVER_BED_DB))
+        summary = ("%.1f LUFS (target %g, no-music %.1f); bed under %d%% of the film, %.1f LU under the voices; "
+                   "%d of %d lines stepped on (least margin %s dB)"
+                   % (finals["film"][0], target, finals["nomusic"][0], round(present * 100), dial_i - bed_i, len(stepped), len(lines),
+                      report["bed"]["least_margin_db"]))
+    else:
+        report["bed"] = {"present": False}
+        summary = "%.1f LUFS (target %g); no music bed" % (finals["film"][0], target)
+    report["faults"], report["summary"] = faults, summary
+    return report
 
 
 def print_setup(episode):
     """The layout in use and, when there is one, the loudness target."""
-    if episode["layout"] == "full":
-        print("Layout: full (the picture fills %dx%d; text is drawn over it)" % (W, H))
+    if episode["layout"] in FILLED:
+        print("Layout: %s (the picture fills %dx%d; text is drawn over it)" % ((episode["layout"],) + CANVAS[episode["layout"]]))
     else:
         print("Layout: boxed (%dx%d picture at y=%d on a black %dx%d canvas)" % (PIC_W, PIC_H, PIC_TOP, W, H))
     if episode["loudness"] is not None:
@@ -971,14 +1207,17 @@ def print_setup(episode):
 
 
 def print_timeline(episode):
-    print("Timeline (%d fps, %dx%d):" % (FPS, W, H))
+    print("Timeline (%d fps, %dx%d):" % ((FPS,) + CANVAS[episode["layout"]]))
     for n, item in enumerate(episode["items"]):
         if item["kind"] == "clip":
             what = "clip   %s  [%s-%s]" % (os.path.basename(item["file"]), num(item["src"][0]), num(item["src"][1]))
         else:
             what = "flash  %d stills x %d frames" % (len(item["stills"]), item["each"])
-        print("  items[%d]  starts %7.3f  lasts %6.3f s (%4d frames)  %s"
-              % (n, item["offset"] / float(FPS), item["frames"] / float(FPS), item["frames"], what))
+        print("  items[%d]  starts %7.3f  lasts %6.3f s (%4d frames)  %s%s"
+              % (n, item["offset"] / float(FPS), item["frames"] / float(FPS), item["frames"], what,
+                 "  (dissolves in)" if item.get("overlap") else ""))
+    for bed in episode.get("music", []):
+        print("  music from items[%d]: %s" % (bed["from"], os.path.basename(bed["file"])))
     print("  total %.3f s (%d frames)" % (episode["frames"] / float(FPS), episode["frames"]))
 
 
@@ -1033,19 +1272,44 @@ def main(argv=None):
         if args.verbose:
             print(" ".join("'%s'" % a if re.search(r"[^\w./:=+-]", a) else a for a in command))
         started = time.time()
+        stem = out_path[:-4] if out_path.endswith(".mp4") else out_path
+        quiet_part, report = stem + ".nomusic.mp4.part", None
         try:
             if subprocess.run(command, cwd=workdir).returncode != 0:
                 raise Fail("ffmpeg failed (its message is above); nothing written to %s" % out_path)
             if mix != part:
-                finish_loudness(ffmpeg, episode, mix, part, args.verbose)
+                finals, bed_path, bed_gain, tracks = {}, None, 0.0, []
+                if episode["music"]:
+                    bed_path = os.path.join(workdir, "bed.wav")
+                    tracks = build_bed(ffmpeg, episode, events, bed_path, args.verbose)
+                    dial_i = measure_loudness(ffmpeg, mix)[0]
+                    bed_gain = (dial_i - BED_UNDER_DB) - measure_loudness(ffmpeg, bed_path)[0]
+                    with_bed = os.path.join(workdir, "withbed.mov")
+                    mix_bed(ffmpeg, mix, bed_path, bed_gain, with_bed, episode["frames"] * SPF)
+                    finals["film"] = finish_loudness(ffmpeg, episode, with_bed, part, args.verbose, "Loudness (with music)")
+                    finals["nomusic"] = finish_loudness(ffmpeg, episode, mix, quiet_part, args.verbose, "Loudness (no music)")
+                else:
+                    finals["film"] = finish_loudness(ffmpeg, episode, mix, part, args.verbose)
+                report = sound_check(ffmpeg, episode, events, mix, bed_path, bed_gain, finals, tracks)
         except Fail:
-            if os.path.exists(part):
-                os.remove(part)
+            for leftover in (part, quiet_part):
+                if os.path.exists(leftover):
+                    os.remove(leftover)
             raise
         finally:
             if mix != part and os.path.exists(mix):
                 os.remove(mix)
         os.replace(part, out_path)
+        if os.path.exists(quiet_part):
+            os.replace(quiet_part, stem + ".nomusic.mp4")
+            print("Wrote %s (the same film without the music bed)" % (stem + ".nomusic.mp4"))
+        if report is not None:
+            report["cut"] = os.path.basename(out_path)
+            with open(stem + ".sound.json", "w", encoding="utf-8") as handle:
+                json.dump(report, handle, ensure_ascii=False, indent=1)
+            print("Sound: " + report["summary"])
+            for fault in report["faults"]:
+                print("warning: sound: " + fault, file=sys.stderr)
 
         info = Media(ffprobe).probe(out_path) or {}
         video, audio = info.get("video") or {}, info.get("audio") or {}

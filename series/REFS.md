@@ -169,7 +169,7 @@ Measured against `FORMAT.md` and `AGENTS.md` as they stood on 2026-12-05 (commit
 
 What we already do as the references do, and keep: first person throughout, people talking at the lens, the sleeve and cuff changing with the era, one continuous take per generated clip with the camera always moving, no readable text in the picture, no sponsor scenes, a reference image per person and place, several takes and the cleanest kept.
 
-## Step 2: the change list (proposed)
+## Step 2: the change list (implemented on branch refs-tighten, 2026-12-06)
 
 Each change goes into `FORMAT.md`, `AGENTS.md`, `FILM.md` or `DEVELOP.md`. Where it can be checked, `film.py check` enforces it.
 
@@ -182,7 +182,7 @@ Each change goes into `FORMAT.md`, `AGENTS.md`, `FILM.md` or `DEVELOP.md`. Where
 
    Narration lines are off in 16:9 films unless the film asks for them. `text_lock.py` checks both layouts.
 3. **Finish `720p_up`, the new default.** Shots are generated at 720p. Each shot that passes its look-through is upscaled to 1080p with Jimeng's upscaler, and the final cut is built from those takes. `film.py upscale` already did this for `sample_up`; the 720p route now shares it.
-4. **A music bed.** It is laid in the edit from the owner's mood-tagged library (`instl999/short-drama-audio-library`; its path is set in `FILM_MUSIC_DIR`), one track per stretch of the film chosen by mood in `film.json`. It is ducked under speech and lifted at the payoff shots. Clips are still generated with no music. `"music": false` turns it off.
+4. **A music bed.** It is laid in the edit from the owner's mood-tagged library (`instl999/studio-drama-audio-library`; its path is set in `FILM_MUSIC_DIR`), one track per stretch of the film chosen by mood in `film.json`. It is ducked under speech and lifted at the payoff shots. Clips are still generated with no music. `"music": false` turns it off.
 5. **Look.** The series' default look is warm and cinematic: low sun, backlight, clean detail, a natural slightly wide lens. Cold light is an accent for a hard moment, not the base. Era looks stay in each film's `styles`.
 6. **Hands at work.** Every shot must give the protagonist's hands an action in at least one stage, and every scene must have at least one physical interaction with a person (taking, giving, a handshake, a touch). `check` fails a shot with idle hands unless it says why in `hands_none`.
 7. **Payoffs on a clock.** Shots that carry a payoff are marked `payoff` in `film.json` with one line saying what turns. `check` fails a film whose first payoff starts after 15 s, or that goes more than 20 s between payoffs. `DEVELOP.md` and the series bible write the structure into the script stage: hook types, recognition inside 6 s, the ladder, the public win early and the private return, the callback ending, 60 to 110 s.

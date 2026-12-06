@@ -56,10 +56,14 @@ check("an episode reads the series and keeps none of the locked keys itself",
       e2.get("series") == ".." and e2.get("episode") == "E02" and not any(k in e2 for k in ("finish", "notice", "titles", "floor", "budget")), str(sorted(e2)))
 rc, out = run("series", S, "intake")
 check("taking in again leaves the episodes as they are", rc == 0 and "already taken in" in out, out)
+s = load(os.path.join(S, "series.json"))
+check("a new series is landscape, 720p takes upscaled, with the 16:9 title timings",
+      s.get("aspect") == "16:9" and s.get("finish") == "720p_up" and s.get("titles") == {"premise_seconds": 3, "date_seconds": 3}, str(s))
 
 # 2. the look: an episode that sets a locked key differently drifts and fails
-s = load(os.path.join(S, "series.json"))
-s.update({"title": "假如系列", "look": LOOK, "budget": 1000})
+# (the worked example is a vertical film, so this series is a vertical one: "aspect": "9:16", its timings, 720p)
+s.update({"title": "假如系列", "look": LOOK, "budget": 1000, "aspect": "9:16", "finish": "720p",
+          "titles": {"premise_seconds": 7, "date_seconds": 4}})
 save(os.path.join(S, "series.json"), s)
 shutil.rmtree(os.path.join(S, "E01"))
 shutil.copytree(EXAMPLE, os.path.join(S, "E01"), ignore=shutil.ignore_patterns("out", "stills", "post", "shots"))
