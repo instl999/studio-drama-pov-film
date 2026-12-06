@@ -77,6 +77,7 @@ def shot(i):
     if i == 4:                                          # this one opens on silent action: its head is kept
         first = "我的双手推开院门，门轴吱呀一声，院子里的人一起抬头看向镜头"
     sh = {"id": "S%02d" % (i + 1), "seconds": sec, "people": {"村长": "默认"}, "setup": ["院子里站满了人。"],
+          "hands_note": "主人公的袖口是白衬衫的袖口。",
           "track": "从平静到心头一热。", "ending": "最后一帧停在村长的笑脸上。",
           "stages": [{"seconds": a, "text": first}, {"seconds": b, "text": "村长的右胳膊伸进画面，他握住我的手又说：“你回来了%d次”" % (i + 1)}],
           "lines": ([] if i == 4 else [["村长", "这是第%d回" % (i + 1)]]) + [["村长", "你回来了%d次" % (i + 1)]]}
@@ -206,6 +207,21 @@ save(os.path.join(proj, "film.json"), d)
 rc, out = run("check", proj)
 check("a grip that names its owner and keeps the arm in frame, and my own hand on a table, pass", "hand touches a person" not in out, out)
 save(os.path.join(proj, "film.json"), film)
+variant(lambda d: d["scenes"][1]["shots"][0].pop("hands_note"), "S04: the shot's own words never say what my sleeve is",
+        "a shot whose own words don't name my sleeve is refused when the era names one (film B: bare forearms in S07-S10)")
+d = json.loads(json.dumps(film))
+d["scenes"][1]["shots"][0].pop("hands_note")
+d["scenes"][1]["shots"][0]["stages"][0]["text"] = "我的右手白衬衫的袖口挽着一道，" + d["scenes"][1]["shots"][0]["stages"][0]["text"]
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("my sleeve named in a stage passes too", "never say what my sleeve is" not in out, out[-300:])
+save(os.path.join(proj, "film.json"), film)
+f2 = F.Film(proj)
+sc2, sh2 = f2.d["scenes"][1], f2.d["scenes"][1]["shots"][0]
+items = F.look_items(f2, sc2, sh2)
+check("the look-through checklist has a full-size sleeve item that quotes the era's words",
+      any("主人公的袖口" in x and "白衬衫袖口" in x and "big.jpg" in x for x in items), items)
+
 variant(lambda d: d["scenes"][0]["shots"][0].update(take="S06"),
         "S06 plays the same footage as S01 (S06.mp4)", "a cold open that replays a later take is refused")
 variant(lambda d: d["scenes"][0]["shots"][0].update(match_from="S03"), "must name an earlier shot", "match_from must name an earlier shot")

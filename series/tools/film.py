@@ -691,6 +691,15 @@ def unowned_grips(sh, names=()):
     return found
 
 
+MY_SLEEVE = re.compile(r"(?:主人公|我)[^，。；：]{0,14}?袖|袖口是|袖子是")
+
+
+def names_my_sleeve(sh):
+    """-> whether a shot's own words (hands_note, stages, ending) say what my sleeve is."""
+    own = [sh.get("hands_note", ""), sh.get("ending", "")] + [st["text"] for st in sh.get("stages", [])]
+    return any(MY_SLEEVE.search(c) for t in own for c in re.split(r"[，。；\n]", t))
+
+
 def crowded_hands(sh):
     """-> the first clause of a shot in which more than two hands touch, or None."""
     for text in [st["text"] for st in sh.get("stages", [])] + [sh.get("ending", "")]:
@@ -786,6 +795,12 @@ def study_checks(film):
                 if crowd:
                     print("%s: more than two hands touch at once (%s…); stage it as one hand over one fist, framed so the fingers "
                           "separate: four hands in a clasp came out as one fused knot" % (sid, crowd[:40]))
+                    rc = 1
+                era = film.d.get("hands", {}).get(sc.get("hands"), "")
+                if not made and sh.get("hands_visible", True) and "袖" in era and not names_my_sleeve(sh):
+                    print("%s: the shot's own words never say what my sleeve is; write it in \"hands_note\" (主人公的袖口是…, as in "
+                          "the era's hands). The era block alone did not hold it: film B's S07-S10 came out with a bare "
+                          "forearm and a cream sleeve" % sid)
                     rc = 1
                 for where, clause, why in ([] if made else unowned_grips(sh, list(sh.get("people", {})))):
                     print("%s %s: a hand touches a person here (%s); %s, or don't stage the touch: a hand whose owner and "
@@ -1518,6 +1533,23 @@ def black_tail(clip, dur):
     return None if first is None else round(start + first / 12.0, 1)
 
 
+def look_items(film, sc, sh, carriers=()):
+    """-> the items of a clip's look-through checklist that every shot of its kind gets (.film/qc/<shot>.md)."""
+    sid = sh["id"]
+    sleeve = [c for c in re.split(r"[，。；]", film.d.get("hands", {}).get(sc.get("hands"), "")) if "袖" in c] \
+        if film.camera == "first" and sh.get("hands_visible", True) else []
+    always = (["主人公的脸、身体、腿、脚没有入画，只有手",
+               "主人公的手（看大图 %s.big.jpg）：每只手五根手指，握法和受力自然，手指没有粘连、缺少、多出或弯成不可能的角度" % sid]
+              if film.camera == "first" else []) + (
+              ["主人公的袖口（看大图 %s.big.jpg 的开头、中间、结尾三张）：和这个年代写的一样：%s；没有露出光着的小臂，颜色没有变"
+               % (sid, "；".join(sleeve))] if sleeve else []) + (
+              ["能带字的东西（%s；看原尺寸 %s.full.jpg，不要只看小图）：上面没有能读出的字、数字或乱码"
+               % ("、".join(carriers), sid)] if carriers else []) + [
+              "画面里没有可读的文字、数字和真实品牌的标志", "说话的是该说话的人，嘴在动",
+              "人物的长相、衣服和参考图一致", "场所和同一场的其他镜头一致", "最后一帧停在这一段写的结尾状态"]
+    return always
+
+
 def qc_shot(film, sc, sh):
     """Machine checks for one clip: length, lines, the lead's pitch; plus a frame sheet and checklist."""
     sid, st = sh["id"], film.shot_state(sh["id"])
@@ -1578,13 +1610,7 @@ def qc_shot(film, sc, sh):
         subprocess.run([FFMPEG, "-v", "error", "-y"] + [a for t in big for a in ("-ss", "%.2f" % t, "-i", clip)] + [
                         "-filter_complex", "".join("[%d:v]trim=end_frame=1[f%d];" % (i, i) for i in range(3))
                         + "[f0][f1][f2]vstack=inputs=3", "-frames:v", "1", "-q:v", "2", os.path.join(qc_dir, sid + ".full.jpg")])
-    always = (["主人公的脸、身体、腿、脚没有入画，只有手",
-               "主人公的手（看大图 %s.big.jpg）：每只手五根手指，握法和受力自然，手指没有粘连、缺少、多出或弯成不可能的角度" % sid]
-              if film.camera == "first" else []) + (
-              ["能带字的东西（%s；看原尺寸 %s.full.jpg，不要只看小图）：上面没有能读出的字、数字或乱码"
-               % ("、".join(carriers), sid)] if carriers else []) + [
-              "画面里没有可读的文字、数字和真实品牌的标志", "说话的是该说话的人，嘴在动",
-              "人物的长相、衣服和参考图一致", "场所和同一场的其他镜头一致", "最后一帧停在这一段写的结尾状态"]
+    always = look_items(film, sc, sh, carriers)
     with open(os.path.join(qc_dir, sid + ".md"), "w", encoding="utf-8") as handle:
         handle.write("# %s 看图清单\n\n图：%s.png（一秒一格）\n\n必须有：\n%s\n\n不能有：\n%s\n\n每条都要看：\n%s\n"
                      % (sid, sid, "\n".join("- " + x for x in sh.get("must", [])) or "- （没写）",
