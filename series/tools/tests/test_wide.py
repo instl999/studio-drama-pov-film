@@ -252,6 +252,39 @@ bad = load(os.path.join(work, "loud.sound.json"))
 check("a bed that steps on the lines is caught, line by line", len(bad["stepped_on"]) == 17 and any("under the line" in x for x in bad["faults"]),
       json.dumps(bad, ensure_ascii=False)[:500])
 
+# ---------------------------------------------------------------- 3b. the series grade, on by default
+plan = load(os.path.join(proj, "post", "E01.plan.json"))
+check("compose grades the picture by default: the plan and the cue file both say \"film\"",
+      plan.get("grade") == "film" and cues.get("grade") == "film", (plan.get("grade"), cues.get("grade")))
+one = dict(cues, items=cues["items"][:1], music=[])
+lumas = {}
+for g in ("film", "none"):
+    path = os.path.join(proj, "post", "one.%s.cues.json" % g)
+    save(path, dict(one, grade=g))
+    sys.stdout = sys.stderr = devnull
+    try:
+        ce.main([path, "-o", os.path.join(work, "one.%s.mp4" % g)])
+    finally:
+        sys.stdout, sys.stderr = saved
+    ff("-ss", "0.5", "-i", os.path.join(work, "one.%s.mp4" % g), "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", os.path.join(work, "g.raw"))
+    px = open(os.path.join(work, "g.raw"), "rb").read()
+    corner = [px[y * 1920 + x] for y in range(1000, 1080, 4) for x in list(range(0, 120, 4)) + list(range(1800, 1920, 4))]
+    centre = [px[y * 1920 + x] for y in range(440, 640, 4) for x in range(860, 1060, 4)]
+    lumas[g] = (sum(corner) / float(len(corner)), sum(centre) / float(len(centre)))
+check("the grade darkens the corners (vignette) and leaves the middle of the picture about where it was",
+      lumas["film"][0] < lumas["none"][0] - 4 and abs(lumas["film"][1] - lumas["none"][1]) < 8, lumas)
+save(os.path.join(proj, "post", "bad.cues.json"), dict(one, grade="teal"))
+bad_grade = subprocess.run([sys.executable, os.path.join(TOOLS, "compose_episode.py"), os.path.join(proj, "post", "bad.cues.json"), "--check"],
+                           capture_output=True, text=True)
+check("an unknown grade is refused", bad_grade.returncode != 0 and "unknown grade" in bad_grade.stdout + bad_grade.stderr,
+      (bad_grade.stdout + bad_grade.stderr)[-300:])
+d = load(os.path.join(proj, "film.json"))
+save(os.path.join(proj, "film.json"), dict(d, grade="none"))
+os.environ.update(ENV)                      # the stand-in music library, as the runs above have it
+F.build_plan(F.Film(proj), False)
+check("a film that says \"grade\": \"none\" is composed ungraded", load(os.path.join(proj, "post", "E01.plan.json")).get("grade") == "none")
+save(os.path.join(proj, "film.json"), d)
+
 # ---------------------------------------------------------------- 4. the text: no strip, premise on the left
 frame = os.path.join(work, "f.raw")
 ff("-ss", "1.0", "-i", cut, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", frame)

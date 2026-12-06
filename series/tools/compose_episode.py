@@ -24,6 +24,7 @@ CUE FILE (paths are relative to the cue file; keys starting with "_" are ignored
       "output":  "E01.mp4",
       "layout":  "boxed",                                     optional: boxed (default) | full
       "loudness_lufs": -15,                                   optional, see SOUND
+      "grade": "film",                                        optional, see GRADE; without it the picture is not graded
       "premise_seconds": 7,                                   optional: the premise leaves after this long
       "scoreboard_seconds": 4,                                optional: each scoreboard line leaves this long after it changes
       "notice":  "AI 生成 · 虚构剧情 · 不构成投资建议",
@@ -62,6 +63,14 @@ rendered: the integrated loudness of the whole mix is measured (EBU R128), one
 fixed gain brings it to N LUFS, and a limiter at -3 dBFS keeps the true peak
 under -1 dBTP. The picture is copied, not encoded again. The loudness and true
 peak before and after are printed. Without the key there is no such pass.
+
+GRADE: "grade": "film" puts the series grade on every clip and flash still, after
+it is scaled to the canvas and before any text is drawn, so the locked text keeps
+its colours. The grade is a gentle S-curve that rolls the highlights off, warm
+highlights over slightly cool shadows, saturation down 6 %, a light vignette and a
+fine moving grain (GRADES below). It is what took a test film from losing to
+winning on "visuals" against a reference short in a blind review (2026-12-06).
+"none", or no key, leaves the picture as it comes.
 
 LAYOUT: "boxed" is the 4:3 picture in the middle of a black canvas, premise and
 scoreboard above it, "inpic" lines small at the picture's lower left, "bar"
@@ -226,6 +235,12 @@ SIDE_MARGIN = 40                                # warn when a line comes closer 
 
 DUCK_DB, DUCK_FADE, MUTE_FADE = -12.0, 0.12, 0.03
 LIMIT = 0.95                                    # ceiling of the limiter on the mix, linear
+GRADES = {                                      # "grade" in the cue file; see GRADE above
+    "film": ("curves=master='0/0.015 0.15/0.135 0.5/0.515 0.8/0.83 1/0.955',"         # S-curve, highlight roll-off
+             "colorbalance=rs=-0.015:bs=0.025:rh=0.025:gh=0.008:bh=-0.02,"            # cool shadows, warm highlights
+             "eq=saturation=0.94,vignette=angle=PI/9,noise=alls=4:allf=t+u"),         # skin stays natural; vignette; grain
+    "none": "",
+}
 FLASH_EACH = 0.2
 AUDIO_OUT = ["-c:a", "aac", "-b:a", "192k", "-ar", str(SR), "-ac", "2", "-movflags", "+faststart", "-f", "mp4"]
 LOUDNESS_CEILING_DB = -3.0                      # limiter of the "loudness_lufs" pass, dBFS
@@ -658,9 +673,9 @@ def load_cues(cue_path, media, output_override):
 
     rep, base = Report(), os.path.dirname(os.path.abspath(cue_path))
     episode = {"premise": [], "notice": "", "items": [], "output": None, "layout": "boxed", "loudness": None,
-               "premise_seconds": None, "scoreboard_seconds": None, "music": []}
+               "premise_seconds": None, "scoreboard_seconds": None, "music": [], "grade": "none"}
     if not check_keys(rep, data, "", ("premise", "notice", "items"),
-                      ("output", "layout", "loudness_lufs", "premise_seconds", "scoreboard_seconds", "music")):
+                      ("output", "layout", "loudness_lufs", "premise_seconds", "scoreboard_seconds", "music", "grade")):
         return episode, rep
 
     layout = data.get("layout", "boxed")        # first: every text check below depends on it
@@ -668,6 +683,11 @@ def load_cues(cue_path, media, output_override):
         rep.err("layout", "unknown layout %s (use \"boxed\", \"full\" or \"wide\")" % json.dumps(layout, ensure_ascii=False))
         return episode, rep
     episode["layout"] = rep.layout = layout
+    grade = data.get("grade", "none")
+    if grade not in GRADES:
+        rep.err("grade", "unknown grade %s (use %s)" % (json.dumps(grade, ensure_ascii=False), " or ".join('"%s"' % g for g in GRADES)))
+    else:
+        episode["grade"] = grade
     if "loudness_lufs" in data:
         target = data["loudness_lufs"]
         if not is_number(target) or not -70 <= target <= 0:
@@ -944,6 +964,8 @@ def build_command(ffmpeg, episode, out_path, preset, crf, lossless_audio=False):
     fit = ("scale=w='max(2,trunc(iw*sar/2)*2)':h=ih,setsar=1,"
            "scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d,setsar=1,format=yuv420p"
            % (pic_w, pic_h, pic_w, pic_h))
+    if GRADES[episode.get("grade", "none")]:              # the grade goes on the picture, before any text is drawn
+        fit += "," + GRADES[episode["grade"]]
     audio_fmt = "aformat=sample_fmts=fltp:channel_layouts=stereo"
 
     def add_input(path, seek=0.0, length=None):

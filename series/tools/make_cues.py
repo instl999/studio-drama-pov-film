@@ -11,6 +11,7 @@ plan are relative to the plan file.
       "output": "../out/E01.mp4",              # passed through, re-based for the cue file
       "notice": "...", "premise": ["...", "..."],
       "layout": "full", "loudness_lufs": -15,  # optional; passed through to compose_episode.py
+      "grade": "film",                         # optional; passed through (the series grade; film.py sets it)
       "clips": "../out/E01",                   # folder holding S01.mp4, S02.mp4, ...
       "srt": ".",                              # folder holding S01.srt, ... (from `jimeng-novel transcribe --srt`)
       "sfx": "../../series/sfx",               # folder holding the effect files
@@ -172,7 +173,7 @@ def main():
         return os.path.relpath(os.path.join(base, *parts), cue_dir)
 
     cues = {"output": rel(plan["output"]), "notice": plan["notice"], "premise": plan["premise"]}
-    for key in ("layout", "loudness_lufs", "premise_seconds", "scoreboard_seconds"):   # passed through to compose_episode.py
+    for key in ("layout", "loudness_lufs", "premise_seconds", "scoreboard_seconds", "grade"):   # passed through to compose_episode.py
         if key in plan:
             cues[key] = plan[key]
     if plan.get("music"):

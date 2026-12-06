@@ -49,7 +49,7 @@ import re
 import sys
 
 LOCKED = ("camera", "aspect", "engine", "finish", "h3", "notice", "titles", "end_card", "floor", "place_floor", "reroll_rate",
-          "lead_voice", "lead_voice_en", "lead_voice_sample")
+          "grade", "lead_voice", "lead_voice_en", "lead_voice_sample")
 FILE = "series.json"
 TEMPLATE = {
     "title": "",
@@ -63,6 +63,7 @@ TEMPLATE = {
     "end_card": None,
     "floor": 3000,
     "reroll_rate": 0.3,
+    "grade": "film",
     "lead_voice": "",
     "continuing": False,
     "budget": None,

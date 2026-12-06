@@ -1478,7 +1478,8 @@ def build_plan(film, final, out_name=None):
     plan = {"cues": "%s.cues.json" % ep, "output": "../out/" + name, "notice": d["notice"], "premise": d["premise"],
             "layout": "wide" if film.wide else "full", "loudness_lufs": LOUDNESS[film.aspect],
             "premise_seconds": locked["premise_seconds"], "scoreboard_seconds": locked["date_seconds"],
-            "clips": "../out/%s" % clips, "srt": "srt", "sfx": sfx_dir, "items": items}
+            "clips": "../out/%s" % clips, "srt": "srt", "sfx": sfx_dir, "items": items,
+            "grade": d.get("grade", "film")}           # the series grade unless the film says "none" (series/FILM.md)
     if film.test:
         plan["_test"] = film.test
     if film.music_on() and d.get("music"):
