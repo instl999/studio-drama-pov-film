@@ -358,6 +358,27 @@ save(os.path.join(proj, "film.json"), d)
 F.build_plan(F.Film(proj), False)
 subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.path.join(proj, "post", "E01.plan.json")], capture_output=True, text=True)
 
+
+def gray(path, at=None):
+    raw = os.path.join(work, "cmp.raw")
+    ff(*((["-ss", str(at)] if at is not None else []) + ["-i", path, "-frames:v", "1", "-vf", "scale=160:90", "-pix_fmt", "gray", "-f", "rawvideo", raw]))
+    return open(raw, "rb").read()
+
+
+def apart(a, b):
+    return sum(abs(x - y) for x, y in zip(a, b)) / float(len(a))
+
+
+s05 = os.path.join(proj, "out", "E01", "S05.mp4")
+with_cut([1.0, 4.0])
+F.last_frame(F.Film(proj), "S05")
+at_out = gray(os.path.join(proj, "out", "E01", "S05.last.png"))
+save(os.path.join(proj, "film.json"), d)
+F.last_frame(F.Film(proj), "S05")
+at_end = gray(os.path.join(proj, "out", "E01", "S05.last.png"))
+check("the next shot chains from the frame at a cut's out-point, not the take's last frame",
+      apart(at_out, gray(s05, 3.95)) < 1 and apart(at_out, at_end) > 2, str((apart(at_out, gray(s05, 3.95)), apart(at_out, at_end))))
+
 # ---------------------------------------------------------------- 4. the text: no strip, premise on the left
 frame = os.path.join(work, "f.raw")
 ff("-ss", "1.0", "-i", cut, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", frame)

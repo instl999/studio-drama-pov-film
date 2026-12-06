@@ -1208,6 +1208,11 @@ def cmd_draft(film, only, run, keep=False):
         cost = rate * sh["seconds"]
         chain = [(a, p) for a, p, _ in refs if a in ("前段尾帧", "匹配帧")]
         note = ""
+        if run:                                         # a shot cut short hands on the frame at its out-point
+            for a, p in chain:
+                src = sh["match_from"] if a == "匹配帧" else sc["shots"][n - 1]["id"]
+                if cut_out(film, src) is not None and os.path.isfile(film.path("out", film.episode, src + ".mp4")):
+                    last_frame(film, src)
         unmade = [(a, p) for a, p in chain if not os.path.isfile(film.path(p))]
         if unmade:
             prev = sh["match_from"] if unmade[0][0] == "匹配帧" else sc["shots"][n - 1]["id"]
@@ -1312,12 +1317,25 @@ def cmd_upscale(film, run):
     return 0
 
 
+def cut_out(film, sid):
+    """The out-point of a shot's "cut", or None when the take plays to its end."""
+    sh = next((s for _, s, _ in film.shots() if s["id"] == sid), {})
+    cut = sh.get("cut") or [0, None]
+    return cut[1]
+
+
 def last_frame(film, sid):
+    """The frame the next shot chains from: the take's last frame, or the frame at its cut's out-point, so a fault
+    cut away (a sleeve that changes colour at the end) is not handed on."""
     clip = film.path("out", film.episode, sid + ".mp4")
     out = film.path("out", film.episode, sid + ".last.png")
     if not os.path.isfile(clip):
         return False
-    subprocess.run([FFMPEG, "-v", "error", "-y", "-sseof", "-0.15", "-i", clip, "-frames:v", "1", out])
+    end = cut_out(film, sid)
+    seek = ["-ss", "%.3f" % max(0.0, end - 0.05)] if end is not None else ["-sseof", "-0.15"]
+    if os.path.isfile(out):
+        os.remove(out)
+    subprocess.run([FFMPEG, "-v", "error", "-y"] + seek + ["-i", clip, "-frames:v", "1", out])
     return os.path.isfile(out)
 
 
