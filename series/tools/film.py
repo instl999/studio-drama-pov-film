@@ -101,6 +101,14 @@ MY_ONE = re.compile(r"主人公的?[^，。；：]{0,6}?(?:右手|左手|手掌|
 THEIR_OWNER = re.compile(r"(?:他|她|\}\})(?:的|用)?[^，。；：主]{0,8}?(?:双手|两只手|右手|左手|手掌|手指)")
 CLASP = re.compile(r"包住|包在里面|包着|夹在中间|叠在一起|握住|握着|盖在|覆在|托着|托住|托在|捂在|按在|按住|攥住|压着|压在|搭在")
 LET_GO = re.compile(r"(?:双手|两只手|右手|左手)(?:随即|随后|也|就|才)?(?:松开|放开|离开|收回|垂下)")
+# a hand that grips or touches a person: whose hand, and is its arm in frame (S13/S14 of the refs test: an unnamed hand
+# gripping my cuff came out as a third hand with no arm)
+GRIP = re.compile(r"攥住|攥着|抓住|抓着|拉住|拉着|拽住|拽着|握住|握着|扶住|按住|按在|牵住|牵着|搭在|拍了拍|拍在|碰到|碰了碰|覆在|盖在|捏住")
+GRIPPED = re.compile(r"^(?:了|一下)?(?:主人公|我|他|她|\{\{[^}]+\}\})的?[^，。；：]{0,5}?(?:袖|手|腕|胳膊|臂|肩|衣|领|背)")
+NO_OWNER = re.compile(r"另一只手|一只手|有只手|有一只手|谁的手|有人")
+OWNER = re.compile(r"(他|她|\{\{[^}]+\}\})")
+WHO = re.compile(r"另一只手|一只手|有只手|有一只手|有人|主人公|我(?![们])|(?:他|她|\{\{[^}]+\}\})(?=的?[^，。；：]{0,6}?(?:手|指|掌|拳)|[^，。；：]{0,4}?(?:攥|抓|拉|拽|握|扶|按|牵|搭|拍|碰|覆|盖|捏))")
+ARM_IN = re.compile(r"(?:手臂|胳膊|小臂|前臂)[^，。；]{0,14}?(?:在画面里|在画面中|入画|看得见|看得到|看得清|伸进画面|伸进来)")
 TOUCH = re.compile(r"握手|握住|接过|递给|递过|递到|交到|交给|塞进|塞到|拍了拍|拍拍|拍在|扶住|扶起|搀|拉住|拉起|牵|搭在|搭上|碰了碰|碰到|抱住|按住|攥住|擦去|擦掉|戴上|披上|塞给")
 MAX_TRIES = 3
 ENGINES = ("jimeng", "h3")      # Seedance 2.5 through jimeng-novel; MiniMax H3 in ComfyUI on a rented GPU (h3.py)
@@ -655,6 +663,33 @@ def hands_touching(clause):
     return mine + theirs if theirs else 0
 
 
+def unowned_grips(sh, names=()):
+    """-> [(where, words, why)] for every must or stage sentence in which a hand other than mine grips or touches a person
+    without naming whose hand it is, or without that person's arm written into the frame in the same stage. The hand is
+    the last one the sentence names before the grip."""
+    found = []
+    parts = [("must", m, " ".join(st["text"] for st in sh.get("stages", []))) for m in sh.get("must", [])]
+    parts += [("stage %d" % (k + 1), st["text"], st["text"]) for k, st in enumerate(sh.get("stages", []))]
+    for where, text, context in parts:
+        for sentence in re.split(r"[。；\n]", text):
+            for m in GRIP.finditer(sentence):
+                if not GRIPPED.search(sentence[m.end():]):
+                    continue
+                who_re = WHO if not names else re.compile(WHO.pattern + "|" + "|".join(map(re.escape, names)))
+                owners = [w for w in who_re.finditer(sentence) if w.start() < m.start()]
+                who = owners[-1].group(0) if owners else ""
+                words = sentence[max(0, m.start() - 16):m.end() + 8].strip("，")
+                if who.startswith("主人公") or who.startswith("我"):
+                    continue                                # my hand: its arm is the camera's
+                if not who or NO_OWNER.match(who):
+                    found.append((where, words, "say whose hand it is"))
+                    continue
+                name = OWNER.match(who).group(1) if OWNER.match(who) else who
+                if not any(name in c for c in re.split(r"[。；\n]", context) if ARM_IN.search(c)):
+                    found.append((where, words, "write %s's arm into the frame" % name))
+    return found
+
+
 def crowded_hands(sh):
     """-> the first clause of a shot in which more than two hands touch, or None."""
     for text in [st["text"] for st in sh.get("stages", [])] + [sh.get("ending", "")]:
@@ -688,16 +723,19 @@ def silent_stages(sh):
 def dead_air(film):
     """The plan's silence and density before any spend. -> (rc, notes): rc 1 when a shot still to be made holds a stage
     with no line longer than SILENT_STAGE_MAX s unmarked, or when silent stages are more than SILENT_SHARE_MAX of
-    a plan that still has shots to make; a plan under MIN_CHARS_PER_MIN is a note with the seconds of silent action
+    a plan not yet started (in a film already part made, of the shots still to make); a plan under MIN_CHARS_PER_MIN is a note with the seconds of silent action
     to cut (the cure is shorter silent action, never padding)."""
     rc, out, total, silent, chars, open_shots = 0, [], 0, 0, 0, 0
+    open_total = open_silent = 0
     for _, sh, _ in film.shots():
         made = film.shot_state(sh["id"])["status"] in ("drafted", "accepted")
         open_shots += not made
         total += sh["seconds"]
+        open_total += 0 if made else sh["seconds"]
         chars += sum(len(re.sub(r"\W", "", w)) for _, w in sh.get("lines", []))
         for k, secs, mark in silent_stages(sh):
             silent += secs
+            open_silent += 0 if made else secs
             if mark is not None and mark not in SILENT_MARKS:
                 out.append("%s stage %d: \"silent\" is hook or payoff, not %r" % (sh["id"], k, mark))
                 rc = 1
@@ -708,10 +746,17 @@ def dead_air(film):
                 rc = 1
     if total:
         share = silent / float(total)
+        open_share = open_silent / float(open_total) if open_total else 0
+        if open_total and open_total < total and open_share > SILENT_SHARE_MAX:
+            # a re-take in a film already made: the shots still to make are held to the share on their own
+            out.append("%d s of the %d s still to make is stages with no line (%d%%); keep it to %d%% or less: shorten the "
+                       "silent action" % (open_silent, open_total, round(100 * open_share), round(100 * SILENT_SHARE_MAX)))
+            rc = 1
         if share > SILENT_SHARE_MAX:
+            binding = open_total == total
             out.append("%s%d s of %d s is stages with no line (%d%%); keep it to %d%% or less: shorten the silent action"
-                       % ("" if open_shots else "note: ", silent, total, round(100 * share), round(100 * SILENT_SHARE_MAX)))
-            rc = rc or (1 if open_shots else 0)
+                       % ("" if binding else "note: ", silent, total, round(100 * share), round(100 * SILENT_SHARE_MAX)))
+            rc = rc or (1 if binding else 0)
         rate = chars * 60.0 / total
         if rate < MIN_CHARS_PER_MIN:
             need = chars * 60.0 / MIN_CHARS_PER_MIN
@@ -740,6 +785,10 @@ def study_checks(film):
                 if crowd:
                     print("%s: more than two hands touch at once (%s…); stage it as one hand over one fist, framed so the fingers "
                           "separate: four hands in a clasp came out as one fused knot" % (sid, crowd[:40]))
+                    rc = 1
+                for where, clause, why in ([] if made else unowned_grips(sh, list(sh.get("people", {})))):
+                    print("%s %s: a hand touches a person here (%s); %s, or don't stage the touch: a hand whose owner and "
+                          "arm the frame doesn't show comes out as a third hand" % (sid, where, clause[:40], why))
                     rc = 1
                 for d, words in ([] if made else near_faces(sh)):
                     print("%s: a face %.1f m from the lens (%s); keep a face about 1 m away or further: closer than that it "

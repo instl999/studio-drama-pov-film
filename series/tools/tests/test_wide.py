@@ -78,7 +78,7 @@ def shot(i):
         first = "我的双手推开院门，门轴吱呀一声，院子里的人一起抬头看向镜头"
     sh = {"id": "S%02d" % (i + 1), "seconds": sec, "people": {"村长": "默认"}, "setup": ["院子里站满了人。"],
           "track": "从平静到心头一热。", "ending": "最后一帧停在村长的笑脸上。",
-          "stages": [{"seconds": a, "text": first}, {"seconds": b, "text": "村长握住我的手又说：“你回来了%d次”" % (i + 1)}],
+          "stages": [{"seconds": a, "text": first}, {"seconds": b, "text": "村长的右胳膊伸进画面，他握住我的手又说：“你回来了%d次”" % (i + 1)}],
           "lines": ([] if i == 4 else [["村长", "这是第%d回" % (i + 1)]]) + [["村长", "你回来了%d次" % (i + 1)]]}
     if i == 4:                                          # marked as the hook: its silent stage is allowed and kept whole
         sh["stages"][0]["silent"] = "hook"
@@ -189,11 +189,22 @@ variant(lambda d: d["scenes"][1]["shots"][1]["stages"][1].update(
             text="{{村长}}的两只手把主人公的右手整个包在里面，用力一握，又说：“你回来了5次”"),
         "S05: more than two hands touch at once", "a clasp of three or more hands is refused (it came out as one fused knot)")
 d = json.loads(json.dumps(film))
-d["scenes"][1]["shots"][1]["stages"][1]["text"] = ("{{村长}}的右手盖在主人公握拳的右手上，主人公的手指一根根分开看得清；"
+d["scenes"][1]["shots"][1]["stages"][1]["text"] = ("{{村长}}的右手臂从画面左边伸进来，整条小臂在画面里，右手盖在主人公握拳的右手上，主人公的手指一根根分开看得清；"
                                                     "他的左手松开，朝院子里一指，又说：“你回来了5次”")
 save(os.path.join(proj, "film.json"), d)
 rc, out = run("check", proj)
 check("one hand over one fist, and a hand that lets go, pass", rc == 0 and "hands touch" not in out, out)
+save(os.path.join(proj, "film.json"), film)
+variant(lambda d: d["scenes"][1]["shots"][1]["stages"][1].update(text="{{村长}}的左手一把攥住主人公的袖口，又说：“你回来了5次”"),
+        "S05 stage 2: a hand touches a person", "a grip whose owner's arm isn't in frame is refused (S13 of the refs test: a third hand)")
+variant(lambda d: d["scenes"][1]["shots"][1].update(must=["灯递过去，他接住，另一只手攥住主人公的袖口"]),
+        "say whose hand it is", "a must that grips with a hand nobody owns is refused")
+d = json.loads(json.dumps(film))
+d["scenes"][1]["shots"][1]["stages"][1]["text"] = ("{{村长}}的左胳膊从画面左边伸进来，整条小臂在画面里，左手攥住主人公的袖口；"
+                                                    "主人公的右手按在桌上，又说：“你回来了5次”")
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("a grip that names its owner and keeps the arm in frame, and my own hand on a table, pass", "hand touches a person" not in out, out)
 save(os.path.join(proj, "film.json"), film)
 variant(lambda d: d["scenes"][0]["shots"][0].update(take="S06"),
         "S06 plays the same footage as S01 (S06.mp4)", "a cold open that replays a later take is refused")
@@ -216,6 +227,37 @@ def all_quiet(d):
 
 
 variant(all_quiet, "keep it to 15% or less", "silent stages over 15% of the planned runtime fail, marked or not")
+
+# a re-take in a film already made: the overall share is a note, the shots still to make are held to it on their own
+d = json.loads(json.dumps(film))
+all_quiet(d)
+save(os.path.join(proj, "film.json"), d)
+kept = open(state_path, encoding="utf-8").read() if os.path.isfile(state_path) else None
+st = json.loads(kept) if kept else {}
+st["shots"] = {"S%02d" % (k + 1): {"status": "accepted", "tries": 1, "credits": 0} for k in range(len(LENGTHS)) if k != 2}
+st["shots"]["S03"] = {"status": "failed", "tries": 1, "credits": 0}
+save(state_path, st)
+rc, out = run("check", proj)
+check("a re-take is held to the silent share on its own shots, and the made film's share is only a note",
+      rc != 0 and "still to make is stages with no line" in out and "note: " in out and "% or less: shorten" in out, out[-600:])
+d = json.loads(json.dumps(film))
+save(os.path.join(proj, "film.json"), d)
+s3 = next(sh for sc in d["scenes"] for sh in sc["shots"] if sh["id"] == "S03")
+quiet = json.loads(json.dumps(film))
+all_quiet(quiet)
+for sc in quiet["scenes"]:
+    for k, sh in enumerate(sc["shots"]):
+        if sh["id"] == "S03":
+            sc["shots"][k] = s3
+save(os.path.join(proj, "film.json"), quiet)
+rc, out = run("check", proj)
+check("a re-take whose own stages all speak passes in a quiet film", "still to make" not in out and "note: " in out, out[-600:])
+if kept is None:
+    os.remove(state_path)
+else:
+    with open(state_path, "w", encoding="utf-8") as handle:
+        handle.write(kept)
+save(os.path.join(proj, "film.json"), film)
 
 # a prop: one picture of a hero object, attached to every shot that names it
 d = json.loads(json.dumps(film))
