@@ -88,6 +88,12 @@ HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指�
 NEAR = re.compile(r"离镜头[^，。；、]{0,4}?(不到|约|大约|只有|仅)?(半|[零〇一二两三四五六七八九十点\d.]+)\s*(公分|厘米|米)")
 NEAR_WORDS = re.compile(r"(?<![不没别])(?:离镜头很近|离镜头极近|贴着镜头|贴近镜头|贴到镜头|凑到镜头前|几乎贴到镜头|几乎贴着镜头)")   # close, no number
 NEAR_FACE = 0.9                                         # metres: a face closer than this bulges, whatever the lens
+# hands touching in one moment: mine, and someone else's (a hand of theirs that lets go is out)
+MY_TWO = re.compile(r"主人公的?(?:双手|两只手)")
+MY_ONE = re.compile(r"主人公的?[^，。；：]{0,6}?(?:右手|左手|手掌|手背|手心|手腕|手指|拳头|手)")
+THEIR_OWNER = re.compile(r"(?:他|她|\}\})(?:的|用)?[^，。；：主]{0,8}?(?:双手|两只手|右手|左手|手掌|手指)")
+CLASP = re.compile(r"包住|包在里面|包着|夹在中间|叠在一起|握住|握着|盖在|覆在|托着|托住|托在|捂在|按在|按住|攥住|压着|压在|搭在")
+LET_GO = re.compile(r"(?:双手|两只手|右手|左手)(?:随即|随后|也|就|才)?(?:松开|放开|离开|收回|垂下)")
 TOUCH = re.compile(r"握手|握住|接过|递给|递过|递到|交到|交给|塞进|塞到|拍了拍|拍拍|拍在|扶住|扶起|搀|拉住|拉起|牵|搭在|搭上|碰了碰|碰到|抱住|按住|攥住|擦去|擦掉|戴上|披上|塞给")
 MAX_TRIES = 3
 ENGINES = ("jimeng", "h3")      # Seedance 2.5 through jimeng-novel; MiniMax H3 in ComfyUI on a rented GPU (h3.py)
@@ -618,6 +624,27 @@ def metres(said, number, unit):
     return value - 0.15 if said == "不到" else value          # 不到一米: under a metre, so closer than about 1 m
 
 
+def hands_touching(clause):
+    """-> how many hands touch in this clause when mine and someone else's are both in it (0 when only one side is)."""
+    if not CLASP.search(clause):
+        return 0
+    mine = 2 if MY_TWO.search(clause) else (1 if MY_ONE.search(clause) else 0)
+    rest = LET_GO.sub("", MY_ONE.sub("", MY_TWO.sub("", clause)))
+    if not mine or not THEIR_OWNER.search(rest):
+        return 0
+    theirs = 2 if re.search(r"双手|两只手", rest) else min(2, len(set(re.findall(r"右手|左手", rest))))
+    return mine + theirs if theirs else 0
+
+
+def crowded_hands(sh):
+    """-> the first clause of a shot in which more than two hands touch, or None."""
+    for text in [st["text"] for st in sh.get("stages", [])] + [sh.get("ending", "")]:
+        for clause in re.split(r"[。；\n]", text):
+            if hands_touching(clause) > 2:
+                return clause.strip()
+    return None
+
+
 def near_faces(sh):
     """-> [(metres, the words)] for every person the shot puts closer to the lens than NEAR_FACE."""
     found = []
@@ -648,6 +675,11 @@ def study_checks(film):
             for sid, text in texts.items():
                 sh = next(x for x in sc["shots"] if x["id"] == sid)
                 made = film.shot_state(sid)["status"] in ("drafted", "accepted")   # a take already made is judged on the take
+                crowd = None if made else crowded_hands(sh)
+                if crowd:
+                    print("%s: more than two hands touch at once (%s…); stage it as one hand over one fist, framed so the fingers "
+                          "separate: four hands in a clasp came out as one fused knot" % (sid, crowd[:40]))
+                    rc = 1
                 for d, words in ([] if made else near_faces(sh)):
                     print("%s: a face %.1f m from the lens (%s); keep a face about 1 m away or further: closer than that it "
                           "bulges whatever the lens, and reads as an action camera" % (sid, d, words))

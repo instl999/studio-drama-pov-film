@@ -182,6 +182,16 @@ else:
     with open(state_path, "w", encoding="utf-8") as handle:
         handle.write(kept)
 save(os.path.join(proj, "film.json"), film)
+variant(lambda d: d["scenes"][1]["shots"][1]["stages"][1].update(
+            text="{{村长}}的两只手把主人公的右手整个包在里面，用力一握，又说：“你回来了5次”"),
+        "S05: more than two hands touch at once", "a clasp of three or more hands is refused (it came out as one fused knot)")
+d = json.loads(json.dumps(film))
+d["scenes"][1]["shots"][1]["stages"][1]["text"] = ("{{村长}}的右手盖在主人公握拳的右手上，主人公的手指一根根分开看得清；"
+                                                    "他的左手松开，朝院子里一指，又说：“你回来了5次”")
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("one hand over one fist, and a hand that lets go, pass", rc == 0 and "hands touch" not in out, out)
+save(os.path.join(proj, "film.json"), film)
 variant(lambda d: d["scenes"][0]["shots"][0].update(take="S06"),
         "S06 plays the same footage as S01 (S06.mp4)", "a cold open that replays a later take is refused")
 variant(lambda d: d["scenes"][0]["shots"][0].update(match_from="S03"), "must name an earlier shot", "match_from must name an earlier shot")

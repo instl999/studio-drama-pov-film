@@ -27,7 +27,7 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 | `titles` | `{"premise_seconds": 3, "date_seconds": 3}` in a 16:9 film, `{"premise_seconds": 7, "date_seconds": 4}` in a vertical one; locked |
 | `end_card` | `null`, the default on both engines: the film ends on the last frame of its last shot, with no black tail. `{"seconds": 2, "text": "假如……系列"}` adds a black card after it, only when the owner asks for one |
 | `styles` | Named style sentences. `asset` is the one for people and place images (intake writes `film.ASSET_LOOK`; `check` fails an empty one while an image is still to be made); a scene names one of the others |
-| `hands` | My hands and cuffs by era, e.g. `{"2001": "三十岁男性的双手……"}`. A scene names one |
+| `hands` | My hands and cuffs by era, e.g. `{"2001": "三十岁男性的双手……"}`. A scene names one. Say what the hands wear, gloves or none, watch, ring (FORMAT.md section 3, item 10) |
 | `lead_voice` | The description of my voice, reused word for word |
 | `lead_voice_sample` | A recording of my voice, attached on the 720p route when I speak. Optional |
 | `people`, `places`, `props` | Below |

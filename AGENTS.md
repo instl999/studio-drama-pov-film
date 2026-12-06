@@ -268,6 +268,8 @@ python3 series/tools/film.py draft $P --only S05 --run
 | H3: a line comes out flat, or a voice changes between shots | the voice | Check the speaker's `voice_en` (and `lead_voice_en`) is specific; write the delivery beside the line: the action before it, pitch, volume, pace, where it breaks, the look after |
 | H3: people move in jerks or do several things at once | the stage | One action per clause with its own second or two; say who is still meanwhile; cut any gesture the shot does not need |
 | A face fills the frame and looks wrong | the framing | Back to chest-up; name what stands behind the person |
+| Three or four hands in a clasp fuse into one knot | the stage | One hand over one fist: his right hand over my fist, his left let go or out of frame, framed so the fingers separate; `check` refuses more than two hands touching (FORMAT.md section 3, item 9) |
+| A glove, watch or ring comes and goes between shots | the hands | Write it into the era's `hands` (戴着 / 不戴手套，光着手), and put any change in a stage of the shot where it happens (FORMAT.md section 3, item 10) |
 | A face near the lens bulges (it reads as an action camera) | the framing | Put the person about 1 m away (离镜头约一米) and let them lean in no closer; `check` refuses a shot not yet made with a face under 0.9 m (FORMAT.md section 3, item 8) |
 | The protagonist's voice pitch stands out in `qc` | the voice | Listen. If it is a shouted line, it may be right. Otherwise re-run that shot |
 | H3: a seated person stands up | the stage | Say they stay seated where they enter and again at their big beat |
