@@ -496,6 +496,7 @@ Look at every clip's frame sheet (`.film/qc/<shot>.png`, one frame a second) and
 
 - my face, body, legs or feet appear, or the camera drifts into third person;
 - a hand of mine is malformed: count the fingers on the large frames (`.film/qc/<shot>.big.jpg`, start, middle and end). Five fingers on each hand, a natural grip that bears the weight it holds, no fused, missing, extra or impossibly bent fingers. Hands are in every first-person shot, so this is looked at on every one;
+- a prop, drawing, screen or label carries readable digits, characters or pseudo-characters in the delivered frame: look at `.film/qc/<shot>.full.jpg` (written for every shot that has one), never only at the sheet. A close-up of a drawing or document is generated with room around it and punched in during the edit to its clean part; prompt framing alone does not keep text out;
 - a speaker's mouth does not move with their line, or someone speaks who should be silent;
 - a line is missing, changed or added (the machine check says so);
 - the model has drawn subtitles or added music;

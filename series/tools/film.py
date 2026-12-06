@@ -1330,9 +1330,18 @@ def qc_shot(film, sc, sh):
     subprocess.run([FFMPEG, "-v", "error", "-y"] + [a for t in big for a in ("-ss", "%.2f" % t, "-i", clip)] + [
                     "-filter_complex", "".join("[%d:v]scale=640:-2,trim=end_frame=1[b%d];" % (i, i) for i in range(3))
                     + "[b0][b1][b2]hstack=inputs=3", "-frames:v", "1", "-q:v", "3", os.path.join(qc_dir, sid + ".big.jpg")])
+    # anything that can carry print (a prop, a drawing, a screen, a label): the same three frames at full size,
+    # because digits and pseudo-characters that pass at sheet size are readable in the delivered frame
+    carriers = print_carriers(sh)
+    if carriers:
+        subprocess.run([FFMPEG, "-v", "error", "-y"] + [a for t in big for a in ("-ss", "%.2f" % t, "-i", clip)] + [
+                        "-filter_complex", "".join("[%d:v]trim=end_frame=1[f%d];" % (i, i) for i in range(3))
+                        + "[f0][f1][f2]vstack=inputs=3", "-frames:v", "1", "-q:v", "2", os.path.join(qc_dir, sid + ".full.jpg")])
     always = (["主人公的脸、身体、腿、脚没有入画，只有手",
                "主人公的手（看大图 %s.big.jpg）：每只手五根手指，握法和受力自然，手指没有粘连、缺少、多出或弯成不可能的角度" % sid]
-              if film.camera == "first" else []) + [
+              if film.camera == "first" else []) + (
+              ["能带字的东西（%s；看原尺寸 %s.full.jpg，不要只看小图）：上面没有能读出的字、数字或乱码"
+               % ("、".join(carriers), sid)] if carriers else []) + [
               "画面里没有可读的文字、数字和真实品牌的标志", "说话的是该说话的人，嘴在动",
               "人物的长相、衣服和参考图一致", "场所和同一场的其他镜头一致", "最后一帧停在这一段写的结尾状态"]
     with open(os.path.join(qc_dir, sid + ".md"), "w", encoding="utf-8") as handle:
@@ -1340,6 +1349,17 @@ def qc_shot(film, sc, sh):
                      % (sid, sid, "\n".join("- " + x for x in sh.get("must", [])) or "- （没写）",
                         "\n".join("- " + x for x in sh.get("must_not", [])) or "- （没写）", "\n".join("- " + x for x in always)))
     return checks
+
+
+PRINT_WORDS = ("图纸", "施工图", "纸条", "尺子", "屏幕", "手机", "标签", "招牌", "牌子", "令牌", "书页", "信封", "报纸", "证件", "票据", "本子", "文件", "合同", "匾额", "横幅")
+
+
+def print_carriers(sh):
+    """What in a shot can carry print: its props, and the print-carrying things its own text names."""
+    text = "".join(sh.get("setup", [])) + "".join(st.get("text", "") for st in sh.get("stages", [])) + sh.get("ending", "")
+    found = list(sh.get("props", []))
+    found += [w for w in PRINT_WORDS if w in text and not any(w in f for f in found)]
+    return found
 
 
 def cmd_qc(film, only):

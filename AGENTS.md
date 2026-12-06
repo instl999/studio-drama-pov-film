@@ -239,7 +239,7 @@ python3 series/tools/film.py status $P
 
 Shots are generated scene by scene; a later shot of a scene starts from the previous one's last frame. Each clip is machine-checked as it lands: `length`, `lines` (speech recognition against the script) and the protagonist's voice `pitch`.
 
-Then **you look at every clip**: open `$P/.film/qc/<shot>.png` (one frame a second) and `$P/.film/qc/<shot>.big.jpg` (three large frames, for counting fingers and reading small print) beside `$P/.film/qc/<shot>.md` and go through the reject list in `FORMAT.md` section 9. Record each verdict:
+Then **you look at every clip**: open `$P/.film/qc/<shot>.png` (one frame a second) and `$P/.film/qc/<shot>.big.jpg` (three large frames, for counting fingers) and, on a shot with anything that can carry print (a prop, a drawing, a screen, a label), `$P/.film/qc/<shot>.full.jpg` (the same three frames at full size: digits and pseudo-characters that pass at sheet size are readable in the delivered frame) beside `$P/.film/qc/<shot>.md` and go through the reject list in `FORMAT.md` section 9. Record each verdict:
 
 ```bash
 python3 series/tools/film.py review $P S05 pass
