@@ -325,6 +325,39 @@ F.build_plan(F.Film(proj), False)
 check("a film that says \"grade\": \"none\" is composed ungraded", load(os.path.join(proj, "post", "E01.plan.json")).get("grade") == "none")
 save(os.path.join(proj, "film.json"), d)
 
+# ---------------------------------------------------------------- 3c. a post-only cut on a take
+d = load(os.path.join(proj, "film.json"))
+
+
+def with_cut(cut, why="a lurch before the first word"):
+    e = json.loads(json.dumps(d))
+    for sc in e["scenes"]:
+        for sh in sc["shots"]:
+            if sh["id"] == "S05":
+                sh["cut"] = cut
+                if why:
+                    sh["cut_why"] = why
+    save(os.path.join(proj, "film.json"), e)
+
+
+with_cut([2.0, None], why="")
+rc, out = run("check", proj)
+check("a cut without a reason is refused", rc != 0 and "cut_why" in out, out[-300:])
+with_cut([2.0, None])
+F.build_plan(F.Film(proj), False)
+mc = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.path.join(proj, "post", "E01.plan.json")], capture_output=True, text=True)
+cut_items = load(os.path.join(proj, "post", "E01.cues.json"))["items"] if mc.returncode == 0 else []
+check("a cut brings the shot in at its in-point; the silent tail is still cut by the rule",
+      len(cut_items) == 9 and cut_items[4].get("trim", [0])[0] == 2.0 and 7.0 <= cut_items[4]["trim"][1] < 8.0, (mc.stdout + mc.stderr)[-300:] + str(cut_items[4:5]))
+with_cut([5.5, None])
+F.build_plan(F.Film(proj), False)
+mc = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.path.join(proj, "post", "E01.plan.json")], capture_output=True, text=True)
+check("a cut that falls inside a spoken line is refused", mc.returncode != 0 and "cuts into a spoken line" in mc.stdout + mc.stderr,
+      (mc.stdout + mc.stderr)[-300:])
+save(os.path.join(proj, "film.json"), d)
+F.build_plan(F.Film(proj), False)
+subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.path.join(proj, "post", "E01.plan.json")], capture_output=True, text=True)
+
 # ---------------------------------------------------------------- 4. the text: no strip, premise on the left
 frame = os.path.join(work, "f.raw")
 ff("-ss", "1.0", "-i", cut, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", frame)

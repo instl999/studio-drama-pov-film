@@ -260,6 +260,14 @@ class Film:
                         out.append("%s: \"%s\" is one line saying %s" % (sid, key, "what turns in this shot" if key == "payoff" else "why my hands do nothing"))
                 if "hold" in sh and sh["hold"] not in ("head", "tail", "both"):
                     out.append("%s: \"hold\" is head, tail or both (the silent picture kept before the first word or after the last)" % sid)
+                if "cut" in sh:                         # a post-only in/out point on the take, in its own seconds
+                    cut = sh["cut"]
+                    ok = isinstance(cut, list) and len(cut) == 2 and isinstance(cut[0], (int, float)) and 0 <= cut[0] < (secs or 0) \
+                        and (cut[1] is None or (isinstance(cut[1], (int, float)) and cut[0] + 1.5 <= cut[1] <= (secs or 0) + 1)) \
+                        and isinstance(sh.get("cut_why"), str) and sh["cut_why"].strip()
+                    if not ok:
+                        out.append("%s: \"cut\" is [in, out] in the take's seconds (out may be null for the end, at least 1.5 s kept), "
+                                   "with \"cut_why\" saying what it cuts away" % sid)
                 for alias, look in sh.get("people", {}).items():
                     if alias not in d["people"]:
                         out.append("%s: %r is not in people" % (sid, alias))
@@ -1534,6 +1542,8 @@ def build_plan(film, final, out_name=None):
         trim = trim_rule(film, shots, i)
         if trim:
             item["trim_silence"] = trim
+        if sh.get("cut"):                               # a fixed in/out point (a fault cut away), before the silence rule
+            item["trim"] = list(sh["cut"])
         if film.music_on() and sh.get("payoff"):
             item["lift"] = True
         narr = []

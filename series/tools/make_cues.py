@@ -19,7 +19,7 @@ plan are relative to the plan file.
         { "clip": "S01",
           "scoreboard": "买入第 1 天　10万",    # or [{"t": [0, 3], "text": ".."}, ...]
           "bar": ["来买股票了..", "全买英伟达"],  # shown text, in spoken order; times come from S01.srt
-          "trim": [0, 7.4],                     # optional
+          "trim": [0, 7.4],                     # optional; [2.0, null] runs to the end; never inside a line
           "inpic": [{"t": [6.0, 7.5], "text": "女朋友走了..", "color": "green", "duck": true}],
           "sfx": [{"t": 0.1, "file": "cold-open-hit.mp3", "gain_db": -9}],
           "mute": [[6.3, 8.0]], "gain_db": 0 },
@@ -197,7 +197,14 @@ def main():
         video = os.path.join(base, plan["clips"], clip + ".mp4")
         if not os.path.exists(video):
             fail("%s: clip not found: %s" % (where, video))
-        lo, hi = item.get("trim", [0.0, duration(video)])
+        lo, hi = item.get("trim") or [0.0, None]
+        if hi is None:                                  # "trim": [in, null] runs to the end of the clip
+            hi = duration(video)
+        spoken_at = read_srt(os.path.join(base, plan["srt"], clip + ".srt"))
+        if spoken_at and (spoken_at[0][0] < lo - 0.05 or spoken_at[-1][1] > hi + 0.3):
+            fail("%s (%s): the trim %.2f-%.2f cuts into a spoken line (%.2f-%.2f)" % (where, clip, lo, hi, spoken_at[0][0], spoken_at[-1][1]))
+        if "trim" in item:
+            item = dict(item, trim=[lo, hi])
         spoken = read_srt(os.path.join(base, plan["srt"], clip + ".srt"))
         texts = item.get("bar", [])
         if len(texts) != len(spoken):
