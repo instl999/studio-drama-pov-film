@@ -353,6 +353,32 @@ bad = load(os.path.join(work, "loud.sound.json"))
 check("a bed that steps on the lines is caught, line by line", len(bad["stepped_on"]) == 17 and any("under the line" in x for x in bad["faults"]),
       json.dumps(bad, ensure_ascii=False)[:500])
 
+# a cut's sound faults gate the finished film, but not a re-take: that cut is going to be replaced
+stale = dict(load(os.path.join(proj, "out", "E01.draft.sound.json")))
+stale["faults"] = ["the bed is audible for only 79% of the film"]
+stale_path = os.path.join(proj, "out", "E01.zz.sound.json")
+save(stale_path, stale)
+state_path = os.path.join(proj, ".film", "state.json")
+kept = open(state_path, encoding="utf-8").read() if os.path.isfile(state_path) else None
+st = json.loads(kept) if kept else {}
+st["shots"] = {"S%02d" % (k + 1): {"status": "accepted", "tries": 1, "credits": 0} for k in range(len(LENGTHS))}
+os.makedirs(os.path.dirname(state_path), exist_ok=True)
+save(state_path, st)
+rc_done, out_done = run("check", proj)
+st["shots"]["S03"]["status"] = "failed"
+save(state_path, st)
+rc_open, out_open = run("check", proj)
+if kept is None:
+    os.remove(state_path)
+else:
+    with open(state_path, "w", encoding="utf-8") as handle:
+        handle.write(kept)
+os.remove(stale_path)
+check("a cut's sound fault gates a finished film, and is only a note while a shot is re-taken",
+      "\nsound: the bed is audible" in out_done and rc_done != 0
+      and "note: sound of the cut being replaced: the bed is audible" in out_open and "\nsound: the bed" not in out_open,
+      (out_done[-300:], out_open[-300:]))
+
 # ---------------------------------------------------------------- 3b. the series grade, on by default
 plan = load(os.path.join(proj, "post", "E01.plan.json"))
 check("compose grades the picture by default: the plan and the cue file both say \"film\"",

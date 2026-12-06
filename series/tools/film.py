@@ -600,7 +600,8 @@ def cmd_check(film):
              "4 to 15 s, about 6 to 9 on average" if film.wide else "5 or more, about 10 on average"))
     if film.study_rules():
         rc = study_checks(film) or rc
-    rc = sound_report(film) or rc
+    open_shots = [sh["id"] for _, sh, _ in film.shots() if film.shot_state(sh["id"])["status"] not in ("drafted", "accepted")]
+    rc = sound_report(film, binding=not open_shots) or rc
     if legacy:
         print("note: %d older shot(s) of this finished film are exempt from the length floor (written before it existed)" % len(legacy))
     if to_make:
@@ -902,9 +903,10 @@ def music_tracks(film, fetch=False):
     return out
 
 
-def sound_report(film):
+def sound_report(film, binding=True):
     """The measured sound of the latest cut, written by compose_episode.py next to it (out/<episode>.sound.json):
-    the bed is there when music is on, the loudness is within 1 LU of the target, and no line is stepped on."""
+    the bed is there when music is on, the loudness is within 1 LU of the target, and no line is stepped on. While a
+    shot is still to make (a re-take) that cut is going to be replaced, so its faults are notes, not a gate."""
     import glob
     found = sorted(glob.glob(film.path("out", film.episode + "*.sound.json")), key=os.path.getmtime)
     if not found:
@@ -914,13 +916,15 @@ def sound_report(film):
         s = json.load(handle)
     rc = 0
     print("sound of %s: %s" % (s.get("cut"), s.get("summary")))
+    lead = "sound: " if binding else "note: sound of the cut being replaced: "
     for fault in s.get("faults", []):
-        print("sound: " + fault)
+        print(lead + fault)
         rc = 1
-    if film.music_on() and not s.get("bed", {}).get("present"):
-        print("sound: music is on for this film, but the cut has no bed")
+    if film.music_on() and not s.get("bed", {}).get("present") \
+            and not any("bed is audible" in x for x in s.get("faults", [])):
+        print(lead + "music is on for this film, but the cut has no bed")
         rc = 1
-    return rc
+    return rc if binding else 0
 
 
 FIGURE = re.compile(r"[$¥￥]?\d[\d,，.]*\s*(?:万|亿|千|百)?\s*(?:元|块|美元|美金|刀|倍|%|％|股|克|斤|平|套)"
