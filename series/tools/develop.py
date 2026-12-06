@@ -66,6 +66,7 @@ MIN_CHARS_PER_MIN = 132
 LONGEST_SILENCE = 5.1
 ACTION_SECONDS = 2.5                                    # as estimate() counts an action line
 SILENT_RUN = int(LONGEST_SILENCE // ACTION_SECONDS)     # two action lines in a row is the most
+STAKES_BY = 3                                           # seconds to the first stakes line (one action line before it)
 
 
 def estimate(chars, scenes, actions=0):
@@ -230,6 +231,17 @@ def check_script(path, quiet=False, camera="first"):
             warnings.append("%s: %d action lines in a row with nothing said, about %.0f s of silence; the cut that won "
                             "keep-watching had no silence over %.1f s: put a line between them, or cut one" % (
                                 where, longest, longest * ACTION_SECONDS, LONGEST_SILENCE))
+    if scenes:                                          # a stakes line in the first 3 s: one action line at most before it
+        head = 0
+        for raw in scenes[0]["script"].splitlines():
+            if re.match(r"\s*[△▲]", raw):
+                head += 1
+            elif re.match(r"\s*[^\s△▲（(][^：:]{0,12}[：:]\s*\S", raw) and not re.match(r"\s*(地点|出场)\s*[：:]", raw):
+                break
+        if head > STAKES_BY // ACTION_SECONDS:
+            warnings.append("%s: %d action lines before the first word, about %.0f s; every reviewer in the blind test found the "
+                            "first 3 s soft: open on a line that says what is at stake, within %d s" % (
+                                scenes[0]["title"], head, head * ACTION_SECONDS, STAKES_BY))
     said = [(sc["title"], re.sub(r"\W", "", line)) for sc in scenes for _, line in sc["lines"]]
     replayed = set()
     for i in range(len(said) - 1):                      # a cold open never replays: two lines in a row heard twice

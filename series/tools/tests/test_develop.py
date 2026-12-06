@@ -69,6 +69,8 @@ try:
     rc, out = run("script-check", quiet)
     check("script-check notes three action lines in a row with nothing said, once, and a script under 132 spoken characters a minute",
           out.count("action lines in a row") == 1 and "spoken characters a minute" in out, out)
+    check("script-check notes a first scene that takes more than one action line to its first word (the stakes in 3 s)",
+          out.count("before the first word") == 1, out)
     cold = os.path.join(work, "cold.txt")
     with open(cold, "w", encoding="utf-8") as handle:
         handle.write("片头：假如你 / 回到那天：\n集：E01\n\n"
@@ -79,6 +81,7 @@ try:
     rc, out = run("script-check", cold)
     check("a cold open that replays later is refused, once; one line echoed later is not",
           rc != 0 and out.count("play the same exchange") == 1 and "画面一 and 画面三" in out and "画面二 and 画面四" not in out, out)
+    check("one action line before the first word is not noted", "before the first word" not in out, out)
     t = os.path.join(work, "t")
     rc, out = run("develop", t, "假如你16岁在工地搬砖", "--test", "refs-tighten blind test, film A")
     brief = open(os.path.join(t, "story", "brief.md"), encoding="utf-8").read() if rc == 0 else ""
