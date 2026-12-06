@@ -114,7 +114,7 @@ python3 series/tools/film.py series $S intake          # every script -> $S/E01,
 
 `$S/series.json` is where the look is written, once, before any episode's film.json:
 
-- `look`: one sentence that every shot and every reference picture of the series shares: the medium, film stock, grain, lens, grade (for example 真人实拍的年代写实照片质感，35mm 彩色负片细颗粒，镜头略广，暗部有颗粒不发黑). It is put in front of every style an episode writes, so an episode's `styles` say only what is its own: the era, the palette, the light.
+- `look`: one sentence that every shot and every reference picture of the series shares: the medium, film stock, grain, lens, grade (for example 真人实拍的年代写实照片质感，35mm 彩色负片细颗粒，和人眼一样的标准镜头，暗部有颗粒不发黑). It is put in front of every style an episode writes, so an episode's `styles` say only what is its own: the era, the palette, the light.
 - `camera`, `engine`, `finish`, `notice`, `titles`, `end_card`, `floor`: the format, the same for every episode. Leave the defaults unless the owner says otherwise.
 - `lead_voice`: set it if "I" should sound the same in every film; leave it `""` when each film has its own protagonist.
 - `continuing`: `false` for an anthology (each film its own "me", people and places: the usual case). `true` when the episodes are one story: each episode is then taken in from the one before, so its people, places, hands and reference pictures carry over. Write E01 first, then run `series $S intake` again for the next.
@@ -268,6 +268,7 @@ python3 series/tools/film.py draft $P --only S05 --run
 | H3: a line comes out flat, or a voice changes between shots | the voice | Check the speaker's `voice_en` (and `lead_voice_en`) is specific; write the delivery beside the line: the action before it, pitch, volume, pace, where it breaks, the look after |
 | H3: people move in jerks or do several things at once | the stage | One action per clause with its own second or two; say who is still meanwhile; cut any gesture the shot does not need |
 | A face fills the frame and looks wrong | the framing | Back to chest-up; name what stands behind the person |
+| A face near the lens bulges (it reads as an action camera) | the framing | Put the person about 1 m away (离镜头约一米) and let them lean in no closer; `check` refuses a shot not yet made with a face under 0.9 m (FORMAT.md section 3, item 8) |
 | The protagonist's voice pitch stands out in `qc` | the voice | Listen. If it is a shouted line, it may be right. Otherwise re-run that shot |
 | H3: a seated person stands up | the stage | Say they stay seated where they enter and again at their big beat |
 | H3: the protagonist's thighs at the bottom of the frame | the camera | Keep the view level; say what fills the bottom edge ("the front edge of the desk, with the keyboard and his two hands on it"); never "the view lowers with" someone |

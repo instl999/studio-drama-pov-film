@@ -121,6 +121,7 @@ Where the script allows it, a line or gesture from someone's exit is answered wh
 5. **Cuts are caused by something in the frame**: a door closing, an object handed over, a look down, my own turn or sitting down. No decorative transitions.
 6. **Chest-up while someone speaks.** The video model only syncs a mouth reliably from the chest up. Wide to arrive and to leave.
 7. **Keep the speaker on the centre line.** Two people share a frame in depth, not side by side at the same distance.
+8. **A face stays about 1 m from the lens, and the eye is a standard lens.** Closer than that, a face bulges whatever the lens, and the wide view made every face near the lens bulge too: in the 2026-12-06 blind review, five of six reviewers marked a test film down on "visuals" for it ("action-cam distortion" against the reference's natural lens). A 16:9 film's prompt therefore says the eye sees like a standard lens of about 50 mm, not a wide one, and the default warm look says the same. `film.py check` refuses a shot not yet made that puts a person closer than 0.9 m (离镜头约八十公分, 离镜头不到一米, 脸离镜头很近); an object held close is an insert and is not counted. To come close, lean in to about 1 m and let the person grow in the frame; a vertical film keeps its old wording.
 
 ### Shot length and camera movement
 

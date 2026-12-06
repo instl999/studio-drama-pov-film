@@ -84,6 +84,10 @@ INTO = ("cut", "dissolve", "match")         # how a scene comes in (16:9)
 DISSOLVE = 0.5                              # seconds
 TRIM_PAD = 0.4                              # seconds of picture kept before the first word and after the last
 HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指尖|手)|(?:左手|右手|双手|手掌|手指|指尖)(?!机)|我(?:伸手|抬手|用手|把手|握|攥|捏|摸|按|推|拉|接过|递|拍|扶|捧|拿|抓|翻|掀|拧|敲|拎|撕|签)")
+# a person's distance from the lens, as a shot writes it: 离镜头约八十公分, 离镜头不到一米, 离镜头约零点六米, 离镜头约半米
+NEAR = re.compile(r"离镜头[^，。；、]{0,4}?(不到|约|大约|只有|仅)?(半|[零〇一二两三四五六七八九十点\d.]+)\s*(公分|厘米|米)")
+NEAR_WORDS = re.compile(r"(?<![不没别])(?:离镜头很近|离镜头极近|贴着镜头|贴近镜头|贴到镜头|凑到镜头前|几乎贴到镜头|几乎贴着镜头)")   # close, no number
+NEAR_FACE = 0.9                                         # metres: a face closer than this bulges, whatever the lens
 TOUCH = re.compile(r"握手|握住|接过|递给|递过|递到|交到|交给|塞进|塞到|拍了拍|拍拍|拍在|扶住|扶起|搀|拉住|拉起|牵|搭在|搭上|碰了碰|碰到|抱住|按住|攥住|擦去|擦掉|戴上|披上|塞给")
 MAX_TRIES = 3
 ENGINES = ("jimeng", "h3")      # Seedance 2.5 through jimeng-novel; MiniMax H3 in ComfyUI on a rented GPU (h3.py)
@@ -104,7 +108,7 @@ REF_VOICE = "{{主人公的声音}}：仅参考音色与语速，不继承内容
 LEAD = "我"
 # the series' default look for a 16:9 film (series/REFS.md, change 5); an era or a hard moment changes it in "styles"
 WARM_LOOK = ("写实真人电影质感，暖调电影级调色，低角度的暖色阳光或真实光源，逆光勾出人物和物件的轮廓，偶有自然的镜头光晕；"
-             "画面干净、细节清晰、景深真实，自然略广的镜头视角；冷色只在难熬的时刻短暂出现。")
+             "画面干净、细节清晰、景深真实，和人眼一样的标准镜头视角；冷色只在难熬的时刻短暂出现。")
 # the style sentence of the people and place reference images (styles.asset): a clean, neutral reference look
 ASSET_LOOK = "真人实拍的写实照片质感，当代电影级画质，柔和的自然光，色调略暖，肤色自然，皮肤和布料的细节清晰"
 NOISE = ("哼", "哈", "嗯", "啊", "呵", "唉", "哦", "嘿")
@@ -578,6 +582,49 @@ def cmd_check(film):
     return rc
 
 
+def metres(said, number, unit):
+    """离镜头 + a number as written -> metres, or None when it cannot be read."""
+    if number == "半":
+        value = 0.5
+    else:
+        digits = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+        text = number.replace("点", ".")
+        try:
+            value = float(text)
+        except ValueError:
+            whole, _, frac = text.partition(".")
+            if "十" in whole:
+                tens, _, ones = whole.partition("十")
+                n = digits.get(tens, 1 if tens == "" else None)
+                m = digits.get(ones, 0 if ones == "" else None)
+                value = None if n is None or m is None else n * 10 + m
+            else:
+                value = digits.get(whole) if len(whole) == 1 else None
+            if value is not None and frac:
+                if not all(ch in digits for ch in frac):
+                    return None
+                value += float("0." + "".join(str(digits[ch]) for ch in frac))
+        if value is None:
+            return None
+    value = value / 100.0 if unit in ("公分", "厘米") else value
+    return value - 0.15 if said == "不到" else value          # 不到一米: under a metre, so closer than about 1 m
+
+
+def near_faces(sh):
+    """-> [(metres, the words)] for every person the shot puts closer to the lens than NEAR_FACE."""
+    found = []
+    for part in [*sh.get("setup", []), *(st["text"] for st in sh.get("stages", [])), sh.get("ending", "")]:
+        for clause in re.split(r"[。；\n]", part):
+            if "{{" not in clause and "脸" not in clause:     # a prop held close is an insert, not a face
+                continue
+            for m in NEAR.finditer(clause):
+                d = metres(*m.groups())
+                if d is not None and d < NEAR_FACE:
+                    found.append((d, m.group(0)))
+            found += [(0.5, m.group(0)) for m in NEAR_WORDS.finditer(clause)]
+    return found
+
+
 def study_checks(film):
     """The rules a 16:9 film is held to (series/REFS.md, Step 2): hands at work, payoffs on a clock, pace and length,
     and a music bed the library can supply. -> 1 when one fails."""
@@ -592,6 +639,11 @@ def study_checks(film):
         if first:
             for sid, text in texts.items():
                 sh = next(x for x in sc["shots"] if x["id"] == sid)
+                made = film.shot_state(sid)["status"] in ("drafted", "accepted")   # a take already made is judged on the take
+                for d, words in ([] if made else near_faces(sh)):
+                    print("%s: a face %.1f m from the lens (%s); keep a face about 1 m away or further: closer than that it "
+                          "bulges whatever the lens, and reads as an action camera" % (sid, d, words))
+                    rc = 1
                 if not HAND.search(text) and not sh.get("hands_none"):
                     print("%s: my hands do nothing in any stage; give them an action (take, give, press, sign, a handshake) "
                           "or say why not in \"hands_none\"" % sid)

@@ -118,6 +118,8 @@ shots_md = open(os.path.join(proj, "shots", "E01.md"), encoding="utf-8").read()
 check("its prompts say landscape and carry the first-person lock",
       "比例 16:9" in shots_md and gate.pov("16:9") in shots_md and shots_md.count(gate.POV_LOCK) == 9 and "竖屏" not in shots_md)
 check("the lock is fixed text: it does not count as a shot's own writing", "S01" in out and " 0 failed" in out)
+check("a 16:9 film's eye is a standard lens, not a wide one; a vertical film keeps its old words",
+      "约五十毫米的标准镜头，不是广角" in shots_md and "视角宽" not in shots_md and "视角宽" in gate.POV)
 example = open(os.path.join(ROOT, "examples", "nvidia-2001", "shots", "E01.md"), encoding="utf-8").read() \
     if os.path.isfile(os.path.join(ROOT, "examples", "nvidia-2001", "shots", "E01.md")) else ""
 check("a vertical film keeps its old prompt (竖屏, no lock)", not example or (gate.POV in example and gate.POV_LOCK not in example))
@@ -154,6 +156,32 @@ variant(lambda d: (d["styles"].update(asset=""), d["people"].update({"老王": {
         "styles.asset is empty", "an empty image style fails while a reference image is still to be made")
 variant(lambda d: d["people"].update({"老王": {"images": {"2026": "cast/老王.2026.png"}, "body": "五十岁男性。"}}),
         "needs a \"默认\" look", "a person without a 默认 look is named, not a crash")
+variant(lambda d: d["scenes"][1]["shots"][0]["setup"].append("{{村长}}站在院子正中，离镜头约七十公分，面朝镜头。"),
+        "S04: a face 0.7 m from the lens", "a face closer than about 1 m fails (class 7: it bulges and reads as an action camera)")
+variant(lambda d: d["scenes"][1]["shots"][0]["setup"].append("{{村长}}弯下腰，脸离镜头很近。"),
+        "S04: a face 0.5 m from the lens (离镜头很近)", "a face written as very close, with no number, fails too")
+d = json.loads(json.dumps(film))
+d["scenes"][1]["shots"][0]["setup"] += ["{{村长}}站在院子正中，离镜头约一米，面朝镜头。", "那本旧本子离镜头约三十公分。",
+                                         "院子里的人的脸都停在中景，不凑到镜头前。"]
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("a face about 1 m away, a prop held close and a face kept back all pass", rc == 0 and "a face" not in out, out)
+d["scenes"][1]["shots"][0]["setup"].append("{{村长}}凑到镜头前，离镜头约半米。")
+save(os.path.join(proj, "film.json"), d)
+state_path = os.path.join(proj, ".film", "state.json")
+kept = open(state_path, encoding="utf-8").read() if os.path.isfile(state_path) else None
+st = json.loads(kept) if kept else {}
+st.setdefault("shots", {})["S04"] = {"status": "accepted", "tries": 1, "credits": 0}
+os.makedirs(os.path.dirname(state_path), exist_ok=True)
+save(state_path, st)
+rc, out = run("check", proj)
+check("a shot already made is judged on its take, not held to the distance rule", "a face" not in out, out)
+if kept is None:
+    os.remove(state_path)
+else:
+    with open(state_path, "w", encoding="utf-8") as handle:
+        handle.write(kept)
+save(os.path.join(proj, "film.json"), film)
 variant(lambda d: d["scenes"][0]["shots"][0].update(match_from="S03"), "must name an earlier shot", "match_from must name an earlier shot")
 variant(lambda d: d["scenes"][0]["shots"][0].update(props=["旧尺子"]), "prop 旧尺子 is not in", "a shot naming an unknown prop fails")
 variant(lambda d: d.update(props={"旧尺子": {"image": "cast/旧尺子.png"}}), "needs a \"body\"", "a prop still to be drawn needs a body")

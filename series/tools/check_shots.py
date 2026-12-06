@@ -35,9 +35,12 @@ import sys
 NO_MUSIC = "全片没有音乐、背景音乐、配乐、器乐、旋律和氛围铺底音，只有人声、环境声和动作音效。"
 # the picture's format, by the film's "aspect"; a vertical film keeps the words it was made with
 FORMAT = {"9:16": "竖屏画面", "16:9": "横屏16:9画面"}
-POV_TEXT = ("全程第一人称主观视角单镜头、无剪辑，{format}，镜头就是主人公的眼睛，视角宽，带轻微的头部晃动；"
+POV_TEXT = ("全程第一人称主观视角单镜头、无剪辑，{format}，镜头就是主人公的眼睛，{lens}，带轻微的头部晃动；"
             "以下分镜是同一条连续镜头路径上的阶段，不是切镜，不换机位。")
-POV = POV_TEXT.format(format=FORMAT["9:16"])
+# the eye's lens, by aspect. A vertical film keeps the words it was made with. A 16:9 film sees like an eye: in the
+# refs-tighten blind review the wide view made every face near the lens bulge, and it read as an action camera
+LENS = {"9:16": "视角宽", "16:9": "视角和人眼一样，是约五十毫米的标准镜头，不是广角，人脸比例自然、不变形"}
+POV = POV_TEXT.format(format=FORMAT["9:16"], lens=LENS["9:16"])
 # the first-person lock of a 16:9 film (series/REFS.md, change 10): who looks where, the views that never appear,
 # what a camera move is, and no figures on screens
 POV_LOCK = ("所有对主人公说话的人都直视镜头说话，镜头就是主人公的眼睛。画面里永远不出现主人公的正脸、侧脸、背影、后脑勺和全身，"
@@ -56,7 +59,7 @@ MEDIA = "整张画面是真人实拍的写实照片质感。"
 
 
 def pov(aspect="9:16"):
-    return POV_TEXT.format(format=FORMAT[aspect])
+    return POV_TEXT.format(format=FORMAT[aspect], lens=LENS[aspect])
 
 
 def third(aspect="9:16"):
