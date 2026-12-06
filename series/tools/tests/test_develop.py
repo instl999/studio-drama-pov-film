@@ -56,6 +56,32 @@ try:
     rc, out = run("script-check", bad)
     check("script-check catches a missing header, place, cast, a seen face, an inner voice and an unlisted speaker",
           rc != 0 and all(k in out for k in ("片头", "集", "地点", "出场", "never seen", "no voiceover", "not on the 出场")), out)
+    t = os.path.join(work, "t")
+    rc, out = run("develop", t, "假如你16岁在工地搬砖", "--test", "refs-tighten blind test, film A")
+    brief = open(os.path.join(t, "story", "brief.md"), encoding="utf-8").read() if rc == 0 else ""
+    check("a test film's brief says its premise is the test plan's, not the owner's",
+          "不是片主的原话" in brief and "## 1. 片主的原话" not in brief and "TEST FILM" in brief and "refs-tighten blind test" in brief, out + brief[:400])
+    o = os.path.join(work, "o")
+    run("develop", o, "假如你回到1998年")
+    brief = open(os.path.join(o, "story", "brief.md"), encoding="utf-8").read()
+    check("an owner's brief keeps the owner's words under 「片主的原话」", "## 1. 片主的原话\n\n假如你回到1998年" in brief and "TEST FILM" not in brief)
+    rc, out = run("develop", o, "x", "--test", " ")
+    check("--test needs a reason", rc != 0, out)
+    # a test film whose brief still claims the owner's words is refused at the yes
+    m = os.path.join(work, "m")
+    shutil.copytree(EXAMPLE, m)
+    bpath = os.path.join(m, "story", "brief.md")
+    with open(bpath, "a", encoding="utf-8") as handle:
+        handle.write("\n这是测试片（TEST FILM，不发布）。\n")
+    rc, out = run("develop", m, "--approve", "test approved (lead, on the owner's behalf)")
+    check("a TEST FILM brief headed 「片主的原话」 is refused at the yes", rc != 0 and "never said" in out, out)
+    rc, out = run("develop", m)
+    check("status names the same fault", "never said" in out, out)
+    text = open(bpath, encoding="utf-8").read().replace("## 1. 片主的原话", "## 1. 题目从哪来（TEST FILM：测试计划的题目，不是片主的原话）")
+    with open(bpath, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    rc, out = run("develop", m, "--approve", "test approved (lead, on the owner's behalf)")
+    check("with the heading fixed, the test film's yes is recorded", rc == 0, out)
 finally:
     shutil.rmtree(work, ignore_errors=True)
 print("all steps hold" if not failures else "%d failed" % len(failures))

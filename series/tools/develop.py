@@ -5,6 +5,7 @@ Used by film.py:
 
     film.py develop SERIES "the owner's idea, in their words"   start: story/brief.md with the question card
     film.py develop SERIES                                       where it stands, what is missing, what it costs
+    film.py develop SERIES "premise" --test "why"            the same for a TEST FILM: section 1 says the premise is the test plan's, not the owner's
     film.py develop SERIES --approve "the owner's words"         record the owner's yes to the brief, outline and scripts
     film.py script-check SCRIPT                                  is this script ready for intake
 
@@ -77,9 +78,7 @@ BRIEF = """# 立项单
 
 > 由 `film.py develop` 生成。照 `series/DEVELOP.md` 一步一步填。带「:」的几行工具会读，格式别改。
 
-## 1. 片主的原话
-
-{idea}
+{source}
 
 ## 2. 要问片主的（一次问完，每题给推荐项）
 
@@ -120,7 +119,22 @@ BRIEF = """# 立项单
 """
 
 
-def start(series, idea):
+OWNER_SOURCE = "## 1. 片主的原话\n\n{idea}\n"
+TEST_SOURCE = ("## 1. 题目从哪来（TEST FILM：测试计划的题目，不是片主的原话）\n\n"
+               "> 测试：{test}。下面这句题目是开发这一步按测试计划自己定的，片主没有说过。\n\n{idea}\n")
+TEST_MARK = "TEST FILM"
+
+
+def source_problem(brief):
+    """A test film's brief must not put its premise in the owner's mouth: -> the reason, or None."""
+    head = re.search(r"(?m)^## 1\.(.*)$", brief)
+    if TEST_MARK in brief and head and "片主的原话" in head.group(1) and "不是片主的原话" not in head.group(1):
+        return ("story/brief.md is a TEST FILM but section 1 is headed 「片主的原话」: the owner never said that premise. "
+                "Head it 「题目从哪来（TEST FILM：测试计划的题目，不是片主的原话）」 (film.py develop SERIES \"premise\" --test \"why\" writes it that way)")
+    return None
+
+
+def start(series, idea, test=None):
     story = os.path.join(series, "story")
     os.makedirs(story, exist_ok=True)
     path = os.path.join(story, "brief.md")
@@ -129,7 +143,8 @@ def start(series, idea):
         return status(series)
     rows = "\n".join("| %d × %d 秒 | %d 分 %02d 秒 | %d |" % (n, s, n * s // 60, n * s % 60, price(n * s)) for n, s in OPTIONS)
     with open(path, "w", encoding="utf-8") as handle:
-        handle.write(BRIEF.format(idea=idea.strip(), prices=rows))
+        source = TEST_SOURCE.format(test=test.strip(), idea=idea.strip()) if test else OWNER_SOURCE.format(idea=idea.strip())
+        handle.write(BRIEF.format(source=source, prices=rows))
     print("wrote %s\nnext: series/DEVELOP.md section 1 (read the idea), then section 2 (the question card for the owner)" % os.path.relpath(path))
     return 0
 
@@ -239,6 +254,10 @@ def approve(series, words):
         errors, _, _ = check_script(os.path.join(story, n), quiet=True)
         if errors:
             sys.exit("develop: story/%s does not pass script-check yet; fix it before asking the owner" % n)
+    brief = os.path.join(story, "brief.md")
+    why = source_problem(open(brief, encoding="utf-8").read()) if os.path.isfile(brief) else None
+    if why:
+        sys.exit("develop: " + why)
     record = {"when": time.strftime("%Y-%m-%d %H:%M"), "said": words.strip(), "files": covered(series)}
     path = os.path.join(story, "approved.json")
     old = json.load(open(path, encoding="utf-8")) if os.path.isfile(path) else {"history": []}
@@ -276,6 +295,11 @@ def status(series):
     todo = brief.split("## 6.")[0].count("<<")          # section 6 is the owner's yes, recorded by --approve
     n_eps, want = episodes_of(brief), target_seconds(brief)
     print("brief      %s" % ("%d place(s) still to fill (<<...>>)" % todo if todo else "filled in"))
+    if TEST_MARK in brief:
+        print("           TEST FILM: the premise is the test plan's, not the owner's words")
+    why = source_problem(brief)
+    if why:
+        print("           " + why)
     for label, lo, hi in (("片名", 4, 12), ("一句话故事", 30, 50)):
         m = re.search(r"(?m)^- %s：(.+)$" % label, brief)
         if m and "<<" not in m.group(1):

@@ -2,7 +2,7 @@
 """film.py: one runner for one film in the series, from a rough script to the finished cut.
 
     python3 film.py doctor                          is this machine ready: ffmpeg, fonts, jimeng-novel, login
-    python3 film.py develop SERIES ["idea"] [--approve "words"]
+    python3 film.py develop SERIES ["idea"] [--test "why"] [--approve "words"]
                                                     from a vague idea to a script (series/DEVELOP.md)
     python3 film.py script-check SCRIPT [--camera third]   is a script written in the series format ready for intake
     python3 film.py intake  SCRIPT PROJECT [--like OTHER_PROJECT] [--camera third]
@@ -1788,13 +1788,15 @@ def main():
         sys.exit(cmd_intake(pos[0], pos[1], like, camera))
     if cmd == "develop":
         import develop
-        words = opt("--approve")
-        args = [a for a in pos if a != words]
+        words, test = opt("--approve"), opt("--test")
+        args = [a for a in pos if a not in (words, test)]
         if not args:
             sys.exit(__doc__)
         if words is not None:
             sys.exit(develop.approve(args[0], words))
-        sys.exit(develop.start(args[0], args[1]) if len(args) > 1 else develop.status(args[0]))
+        if test is not None and not test.strip():
+            sys.exit("develop: --test needs the reason this is a test film")
+        sys.exit(develop.start(args[0], args[1], test) if len(args) > 1 else develop.status(args[0]))
     if cmd == "script-check":
         import develop
         camera = opt("--camera") or "first"
