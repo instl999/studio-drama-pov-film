@@ -178,6 +178,9 @@ f = F.Film(proj)
 m = [r for r in f.refs(f.d["scenes"][1], f.d["scenes"][1]["shots"][0], 0, "Seedance_2.5") if r[0] == "匹配帧"]
 check("match_from carries the earlier shot's last frame as the match reference",
       m == [("匹配帧", "out/E01/%s.last.png" % d["scenes"][0]["shots"][-1]["id"], F.REF_MATCH)], str(m))
+rc, out = run("check", proj)
+check("a match frame not made yet does not fail the gate (it is made during the run, like a chained frame)",
+      rc == 0 and "reference file missing" not in out, out)
 save(os.path.join(proj, "film.json"), film)
 
 # ---------------------------------------------------------------- 2. the 720p_up finish

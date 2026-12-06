@@ -148,7 +148,7 @@ def main():
         if used - declared:
             notes.append("no reference line for %s" % "、".join(sorted(used - declared)))
         for alias, path in refs:
-            if alias not in ("预演", "前段尾帧") and path not in pending and not os.path.isfile(os.path.join(project, path)):   # the last frame is made during the run
+            if alias not in ("预演", "前段尾帧", "匹配帧") and path not in pending and not os.path.isfile(os.path.join(project, path)):   # the last frame is made during the run
                 notes.append("reference file missing: %s" % path)
         lines_path = os.path.join(project, "post", "lines", sid + ".txt")
         if os.path.isfile(lines_path):
