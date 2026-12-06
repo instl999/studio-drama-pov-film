@@ -239,7 +239,7 @@ python3 series/tools/film.py status $P
 
 Shots are generated scene by scene; a later shot of a scene starts from the previous one's last frame. Each clip is machine-checked as it lands: `length`, `lines` (speech recognition against the script) and the protagonist's voice `pitch`.
 
-Then **you look at every clip**: open `$P/.film/qc/<shot>.png` (one frame a second) beside `$P/.film/qc/<shot>.md` and go through the reject list in `FORMAT.md` section 9. Record each verdict:
+Then **you look at every clip**: open `$P/.film/qc/<shot>.png` (one frame a second) and `$P/.film/qc/<shot>.big.jpg` (three large frames, for counting fingers and reading small print) beside `$P/.film/qc/<shot>.md` and go through the reject list in `FORMAT.md` section 9. Record each verdict:
 
 ```bash
 python3 series/tools/film.py review $P S05 pass
@@ -313,7 +313,7 @@ Tell the owner: where the files are, what was spent (`film.py status $P`), what 
 python3 series/tools/film.py sheet $P            # $P/review/E01/shots-1.jpg and pack.md
 ```
 
-The shot sheet and transcript are in the form the reference study used (`series/REFS.md`), and name nothing about the film or the pipeline. For a blind review, give a fresh reviewer this pack and a reference's, labelled X and Y in a random order, and ask four questions, each answered wins, ties or loses for X with reasons and frame numbers: would you rather keep watching, shot design, visuals (the look, premium or cheap), and first-person immersion. A film made to test the pipeline carries `"test": "<what it tests>"` in film.json.
+The shot sheet and transcript are in the form the reference study used (`series/REFS.md`), and name nothing about the film or the pipeline. For a blind review, give a fresh reviewer this pack and a reference's, labelled X and Y in a random order, and ask four questions, each answered wins, ties or loses for X with reasons and frame numbers: would you rather keep watching, shot design, visuals (the look, premium or cheap), and first-person immersion. Tell the reviewer to count the fingers of every hand it can see in both packs, and to name any malformed hand (fused, missing or extra fingers, an impossible grip) under visuals. A film made to test the pipeline carries `"test": "<what it tests>"` in film.json.
 
 ## 5. Judgment calls
 

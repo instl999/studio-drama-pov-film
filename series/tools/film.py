@@ -96,6 +96,8 @@ REF_PLACE = "{{%s}} 是场景参考（空间结构、陈设、光线以此为准
 REF_PROP = "{{%s}} 是道具参考（形状、材质、颜色、磨损以此为准；片中出现的这件东西就是它）。"
 PROP_FIXED = ("【道具参考图】单件道具的产品参考图：中性灰色无缝背景，柔和均匀的影棚光，道具完整地放在画面正中，"
               "从斜上方约四十五度看过去，看得清形状、材质和磨损；画面里没有手、没有人、没有别的东西，没有任何文字、数字、水印和标志。")
+REF_MATCH = ("{{匹配帧}}：本段第一帧的构图与它完全一致：手在画面里的位置、角度和大小，道具的摆放，景别和机位都照它；"
+             "只有这一段文字写明要变的东西（年代、袖口、手、光线、背景）按文字改变。")
 REF_TAIL = "{{前段尾帧}}：作为本段之前的画面状态，只承接空间状态、人物站位、服装与光线，不锁构图。"
 REF_PREVIS = "{{预演}}：仅参考镜头运动轨迹、景别变化与节奏，不继承其画面、人物造型、颜色和文字。"
 REF_VOICE = "{{主人公的声音}}：仅参考音色与语速，不继承内容。"
@@ -309,8 +311,12 @@ class Film:
                     out.append("prop %s: an image still to be made must be named cast/%s.png" % (alias, alias))
                 if not prop.get("body"):
                     out.append("prop %s: its image is still to be made, so it needs a \"body\" description" % alias)
+        earlier = []
         for sc in d["scenes"]:
             for sh in sc.get("shots", []):
+                if sh.get("match_from") and sh["match_from"] not in earlier:
+                    out.append("%s: \"match_from\" must name an earlier shot (its last frame is the match)" % sh.get("id"))
+                earlier.append(sh.get("id"))
                 for alias in sh.get("props", []):
                     if alias not in (d.get("props") or {}):
                         out.append("%s: prop %s is not in \"props\"" % (sh.get("id"), alias))
@@ -347,6 +353,8 @@ class Film:
                         "{{%s}} 是场景参考（%s）。" % (extra["alias"], extra["says"])))
         for alias in sh.get("props", []):
             out.append((alias, d["props"][alias]["image"], REF_PROP % alias))
+        if sh.get("match_from"):
+            out.append(("匹配帧", "out/%s/%s.last.png" % (self.episode, sh["match_from"]), REF_MATCH))
         if sh.get("chain", n > 0) and n > 0:
             prev = sc["shots"][n - 1]["id"]
             out.append(("前段尾帧", "out/%s/%s.last.png" % (self.episode, prev), REF_TAIL))
@@ -1094,10 +1102,11 @@ def cmd_draft(film, only, run, keep=False):
         refs = film.refs(sc, sh, n, model)
         rate = PRICE["720p"] if model == "Seedance_2.5" else (PRICE["draft_with_video_ref"] if sh.get("previs") else PRICE["draft"])
         cost = rate * sh["seconds"]
-        chain = [p for a, p, _ in refs if a == "前段尾帧"]
+        chain = [(a, p) for a, p, _ in refs if a in ("前段尾帧", "匹配帧")]
         note = ""
-        if chain and not os.path.isfile(film.path(chain[0])):
-            prev = sc["shots"][n - 1]["id"]
+        unmade = [(a, p) for a, p in chain if not os.path.isfile(film.path(p))]
+        if unmade:
+            prev = sh["match_from"] if unmade[0][0] == "匹配帧" else sc["shots"][n - 1]["id"]
             if not run:
                 note = "  after %s" % prev
             elif not last_frame(film, prev):
@@ -1316,7 +1325,14 @@ def qc_shot(film, sc, sh):
     n = max(1, int(dur))
     subprocess.run([FFMPEG, "-v", "error", "-y", "-i", clip, "-vf", "fps=1,scale=216:-1,tile=%dx1" % n, "-frames:v", "1",
                     "-fps_mode", "passthrough", os.path.join(qc_dir, sid + ".png")])
-    always = (["主人公的脸、身体、腿、脚没有入画，只有手"] if film.camera == "first" else []) + [
+    # three large frames (start, middle, end): big enough to count fingers and read a ribbon
+    big = [0.3, dur / 2.0, max(0.3, dur - 0.3)]
+    subprocess.run([FFMPEG, "-v", "error", "-y"] + [a for t in big for a in ("-ss", "%.2f" % t, "-i", clip)] + [
+                    "-filter_complex", "".join("[%d:v]scale=640:-2,trim=end_frame=1[b%d];" % (i, i) for i in range(3))
+                    + "[b0][b1][b2]hstack=inputs=3", "-frames:v", "1", "-q:v", "3", os.path.join(qc_dir, sid + ".big.jpg")])
+    always = (["主人公的脸、身体、腿、脚没有入画，只有手",
+               "主人公的手（看大图 %s.big.jpg）：每只手五根手指，握法和受力自然，手指没有粘连、缺少、多出或弯成不可能的角度" % sid]
+              if film.camera == "first" else []) + [
               "画面里没有可读的文字、数字和真实品牌的标志", "说话的是该说话的人，嘴在动",
               "人物的长相、衣服和参考图一致", "场所和同一场的其他镜头一致", "最后一帧停在这一段写的结尾状态"]
     with open(os.path.join(qc_dir, sid + ".md"), "w", encoding="utf-8") as handle:

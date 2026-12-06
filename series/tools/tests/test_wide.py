@@ -154,6 +154,7 @@ variant(lambda d: (d["styles"].update(asset=""), d["people"].update({"老王": {
         "styles.asset is empty", "an empty image style fails while a reference image is still to be made")
 variant(lambda d: d["people"].update({"老王": {"images": {"2026": "cast/老王.2026.png"}, "body": "五十岁男性。"}}),
         "needs a \"默认\" look", "a person without a 默认 look is named, not a crash")
+variant(lambda d: d["scenes"][0]["shots"][0].update(match_from="S03"), "must name an earlier shot", "match_from must name an earlier shot")
 variant(lambda d: d["scenes"][0]["shots"][0].update(props=["旧尺子"]), "prop 旧尺子 is not in", "a shot naming an unknown prop fails")
 variant(lambda d: d.update(props={"旧尺子": {"image": "cast/旧尺子.png"}}), "needs a \"body\"", "a prop still to be drawn needs a body")
 
@@ -171,6 +172,12 @@ check("a prop is drawn as its own reference image and attached to the shot that 
       and any(m[0] == "cast/旧尺子" for m in F.missing_images(f))
       and ("旧尺子", "cast/旧尺子.png", F.REF_PROP % "旧尺子") in f.refs(f.d["scenes"][0], f.d["scenes"][0]["shots"][0], 0, "Seedance_2.5"), out)
 os.remove(prop_md)
+d["scenes"][1]["shots"][0]["match_from"] = d["scenes"][0]["shots"][-1]["id"]
+save(os.path.join(proj, "film.json"), d)
+f = F.Film(proj)
+m = [r for r in f.refs(f.d["scenes"][1], f.d["scenes"][1]["shots"][0], 0, "Seedance_2.5") if r[0] == "匹配帧"]
+check("match_from carries the earlier shot's last frame as the match reference",
+      m == [("匹配帧", "out/E01/%s.last.png" % d["scenes"][0]["shots"][-1]["id"], F.REF_MATCH)], str(m))
 save(os.path.join(proj, "film.json"), film)
 
 # ---------------------------------------------------------------- 2. the 720p_up finish

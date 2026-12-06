@@ -490,11 +490,12 @@ From ByteDance's own prompt guides, read on 2026-11-12. Not all of these have be
 
 ## 9. Judging a clip and a cut
 
-Look at every clip's frame sheet (`.film/qc/<shot>.png`, one frame a second) next to its checklist (`.film/qc/<shot>.md`) before recording `review <shot> pass`. Look at the frames themselves; do not pass a clip because its machine checks passed.
+Look at every clip's frame sheet (`.film/qc/<shot>.png`, one frame a second) and its three large frames (`.film/qc/<shot>.big.jpg`) next to its checklist (`.film/qc/<shot>.md`) before recording `review <shot> pass`. Look at the frames themselves; do not pass a clip because its machine checks passed.
 
 **Reject a clip outright if any of these is true:**
 
 - my face, body, legs or feet appear, or the camera drifts into third person;
+- a hand of mine is malformed: count the fingers on the large frames (`.film/qc/<shot>.big.jpg`, start, middle and end). Five fingers on each hand, a natural grip that bears the weight it holds, no fused, missing, extra or impossibly bent fingers. Hands are in every first-person shot, so this is looked at on every one;
 - a speaker's mouth does not move with their line, or someone speaks who should be silent;
 - a line is missing, changed or added (the machine check says so);
 - the model has drawn subtitles or added music;
