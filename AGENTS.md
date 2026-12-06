@@ -75,6 +75,7 @@ python3 series/tools/tests/test_third.py                     # must end with "al
 python3 series/tools/tests/test_series.py                    # must end with "all steps hold"
 python3 series/tools/tests/test_hardening.py                 # must end with "all steps hold"
 python3 series/tools/tests/test_wide.py                      # must end with "all steps hold" (the 16:9 path, about 40 s)
+python3 series/tools/tests/test_forge_intake.py              # must end with "all steps hold" (the story agent's output taken in)
 python3 series/tools/tests/text_lock.py --render             # "text layers match the locked series spec"
 ```
 
@@ -143,6 +144,8 @@ Look at every clip and record verdicts per episode as in Step 8 (`film.py review
 ### Step 1. Take in the script
 
 The script is a `.txt`, `.md` or `.docx` in which each scene starts on its own line with `画面一：` (or `场景一：`, `第一场：`), optionally followed by a date in brackets.
+
+The owner may instead hand over the story agent's own output (studio-drama-pov-scriptwriter, its `/drama` command): its `output/<date>-<name>/` folder, its `script.json`, or its `script.md`. Give that to `intake` as it is. `series/tools/forge_intake.py` turns it into this format first: a new scene where its scene or its time caption changes, `主人公` for the first-person character, and every line word for word (it reads the result back the way `intake` will and stops if any line changed). It keeps `source/script.json`, writes `source/script.txt`, and lists in `source/forge-notes.txt` what this format does not carry (sound and music cues, flower-text captions, its 9:16 aspect and length, a speaker name too long to read). Read those notes before Step 2.
 
 ```bash
 python3 series/tools/film.py intake <script file> $P
@@ -275,6 +278,7 @@ python3 series/tools/film.py draft $P --only S05 --run
 | A face near the lens bulges (it reads as an action camera) | the framing | Put the person about 1 m away (离镜头约一米) and let them lean in no closer; `check` refuses a shot not yet made with a face under 0.9 m (FORMAT.md section 3, item 8) |
 | Long stretches with nobody speaking; blind judges leave in the silences | the stages | Cut every stage with no line to 1.5 s or less (a step, not a walk), mark only the hook or the payoff `"silent"`, and keep silent stages to 15% of the runtime; if `check` notes the plan under 132 spoken characters a minute, shorten silent action, never pad (FORMAT.md section 3, "Dead air") |
 | A line announces the turn event (天钟……九响) but the picture never shows it; blind judges ask to see it | the stage | Give the event 2 s or more of picture with no line over it, or cut an insert in over the line (`"over"`: the host's sound and line run on, no runtime added); `check` warns (FORMAT.md section 3, "Shown, not told") |
+| The climax reads as fragments; blind judges cannot tell what happened at the turn | the stage, the cut | Mark the shot `"climax"`, give its beat one stage of 2 s or more, and cut around that stretch, never through it, with no piece under 1 s; `check` warns (FORMAT.md section 3, "The climax in one readable shot") |
 | Several shots in a row look the same (same size, same angle, the same things in the same places) | the camera | Change the size or the angle of one in the middle; `check` warns on three in a row (FORMAT.md section 3, "Something new in every shot's framing") |
 | The protagonist's voice pitch stands out in `qc` | the voice | Listen. If it is a shouted line, it may be right. Otherwise re-run that shot |
 | H3: a seated person stands up | the stage | Say they stay seated where they enter and again at their big beat |
@@ -390,6 +394,7 @@ series/FILM.md                 the film file, key by key
 series/DEVELOP.md              from an idea to a script
 series/text-styles.json        the locked text on screen (and text-styles.jpg)
 series/tools/film.py           the runner: doctor, develop, script-check, intake, check, budget, approve, images, preview, draft, qc, review, compose, cover, status, series
+series/tools/forge_intake.py   the story agent's script.json -> this series' script format, every line checked
 series/tools/series.py         a run of scripts as one series: series.json, the locked look, one cap, batch commands
 series/tools/                  the tools film.py calls; tests/rehearse_h3.py
 series/topic-template/         a blank project card and a blank film.json

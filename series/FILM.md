@@ -119,6 +119,8 @@ In a 16:9 film a scene may also say `"into"`: how it comes in, `"cut"`, `"dissol
 
 - `seconds`: a whole number from 5 to 30 (from 4 to 15 in a 16:9 film); `stages` must add up to it.
 - `payoff` (16:9): one line saying what visibly turns in this shot. The first payoff starts by 15 s and there is one at least every 20 s; the music bed comes up under it.
+- `climax` (16:9): on the one shot where the story turns most, one line saying the beat (`"the lamp stops the blade"`). Its beat is the stage marked `"climax": true`, else its longest stage. `film.py check` warns when that stage runs under 2 s, when a `cut` leaves the shot in pieces under 1 s, or when no piece keeps the beat's stretch of the take whole; and notes a film with payoffs and no shot marked. See FORMAT.md §3, "The climax in one readable shot".
+- a stage's `climax` (16:9): `true` on the stage that is the climax beat, when it is not the shot's longest.
 - `hands_none` (16:9, first person): why my hands do nothing in this shot. Without it, a stage must give them an action.
 - `hold` (16:9): `"head"`, `"tail"` or `"both"`: keep the silent picture before the first word or after the last, which the edit otherwise cuts to 0.4 s (1.5 s where that end is a stage without words).
 - a stage's `silent` (16:9): `"hook"` or `"payoff"`, on a stage with no line. A stage with no line runs 1.5 s at most unless it is marked one of these, and the edit keeps only 1.5 s of an unmarked silent first or last stage before the first word or after the last. Stages with no line, marked or not, are at most 15% of the planned runtime. `film.py check` refuses either in a shot not yet made, and notes a plan under 132 spoken characters a minute with how many seconds of silent action to cut. See FORMAT.md §3, "Dead air".

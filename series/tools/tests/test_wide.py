@@ -628,6 +628,25 @@ rc, varied = run("check", proj)
 check("three shots in a row on one size class and angle are warned at plan time; changing the angle of the middle one clears it",
       "warning: S01 to S03, 3 shots in a row, settle on the same framing (medium, level)" in same and "same framing" not in varied,
       same[-400:] + varied[-300:])
+check("a film with payoffs and no climax marked is told to mark one", "no shot is marked \"climax\"" in out0, out0[-400:])
+
+
+def climax(change):
+    e = json.loads(json.dumps(d))
+    sh = e["scenes"][2]["shots"][0]                     # S06: 9 s, stages of 4 and 5 s
+    sh["climax"] = "车队进村"
+    change(sh)
+    save(os.path.join(proj, "film.json"), e)
+    return run("check", proj)[1]
+
+
+whole = climax(lambda sh: None)
+brief = climax(lambda sh: (sh["stages"][0].update(seconds=8), sh["stages"][1].update(seconds=1, climax=True)))
+bits = climax(lambda sh: sh.update(cut=[[0.5, 1.2], [5.0, None]], cut_why="the lunge and the frost"))
+check("a climax beat of 2 s or more, kept whole, passes; a 1 s beat is warned",
+      "climax" not in whole.split("payoffs at")[1] and "S06 stage 2, the climax beat, runs 1 s" in brief, whole[-300:] + brief[-300:])
+check("a cut that leaves the climax shot in fragments, or drops the beat, is warned (film B's #7-#9)",
+      "fragments (0.7 s)" in bits and "does not keep the climax beat (stage 2" in bits, bits[-500:])
 save(os.path.join(proj, "film.json"), d)
 os.remove(red)
 run("compose", proj)

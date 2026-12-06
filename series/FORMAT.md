@@ -146,6 +146,14 @@ When a line announces the story's turn event (a bell, thunder, a summons, a deat
 - If the event stays off screen by design, say so and why in `"offscreen"`.
 - `film.py check` warns, before any spend, when a line names a turn event (`TURN_EVENTS` in film.py) and no stage of 2 s or more without a line pictures it happening.
 
+### The climax in one readable shot
+
+The beat the story turns on plays as one continuous shot of 2 s or more that the viewer can read, not as fragments. In film B of the 2026-12-06 test the lamp stopping the blade was cut into three pieces of under a second each (#7–#9, 2.5 s in all), and every blind judge of the last round named it as their first note: they could not tell what happened.
+
+- **Mark the climax shot** with `"climax"`, one line saying the beat, and give the beat a stage of its own of 2 s or more (mark it `"climax": true` if it is not the shot's longest stage).
+- **Cut around it, not through it.** A `cut` on the climax shot keeps the beat's stretch of the take whole in one piece, and keeps every piece 1 s or longer.
+- `film.py check` warns on each of these at plan time, and notes a film with payoffs but no climax marked.
+
 ### Something new in every shot's framing
 
 Three shots in a row that settle on the same size class (close, medium, wide) and the same angle (level, down, up) read as one shot. Film B's #4–#9 (the crowd, the swordsman centred, my fist and the lamp lower right, all level and medium) did. Change the size or the angle of one in the middle: an insert close on the prop, a wide from the step above. `film.py check` warns at plan time, reading the framing from each shot's `ending`, else the last size and angle word of its `camera`; it notes a shot that names neither, which it cannot see.

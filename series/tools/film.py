@@ -111,6 +111,10 @@ TURN_EVENTS = [                             # (name, a line that announces it, a
 SIZES = [("close", r"大?特写"), ("medium", r"中近景|近景|中景|胸口以上|腰部以上|肩膀以上|半身"), ("wide", r"全景|远景|全身")]
 ANGLES = [("down", r"俯视|俯看|俯拍|往下看|向下看"), ("up", r"仰视|仰拍|仰望|往上看"), ("level", r"平视")]
 SAME_FRAMING_RUN = 3                        # this many shots in a row on one size class and angle is a warning
+# The climax as one readable beat (film B's last judges, every one: the lamp stopping the blade came out as three
+# fragments of 1.2, 0.8 and 0.5 s, because the edit kept the lunge and the frost and cut the stop between them).
+CLIMAX_MIN = 2.0                            # seconds of one continuous stage the climax gets, kept whole by the cut
+FRAGMENT = 1.0                              # a piece of the climax shot shorter than this reads as a fragment
 HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指尖|手)|(?:左手|右手|双手|手掌|手指|指尖)(?!机)|我(?:伸手|抬手|用手|把手|握|攥|捏|摸|按|推|拉|接过|递|拍|扶|捧|拿|抓|翻|掀|拧|敲|拎|撕|签)")
 # a person's distance from the lens, as a shot writes it: 离镜头约八十公分, 离镜头不到一米, 离镜头约零点六米, 离镜头约半米
 NEAR = re.compile(r"离镜头[^，。；、]{0,4}?(不到|约|大约|只有|仅)?(半|[零〇一二两三四五六七八九十点\d.]+)\s*(公分|厘米|米)")
@@ -292,6 +296,8 @@ class Film:
                 secs = sh.get("seconds")
                 if not isinstance(secs, int) or not low <= secs <= high:
                     out.append("%s: seconds must be a whole number from %d to %d%s" % (sid, low, high, " (the owner's floor is 5)" if low == 5 else ""))
+                if "climax" in sh and not (isinstance(sh["climax"], str) and sh["climax"].strip()):
+                    out.append("%s: \"climax\" is one line saying the beat the story turns on" % sid)
                 for key in ("payoff", "hands_none"):
                     if key in sh and not (isinstance(sh[key], str) and sh[key].strip()):
                         out.append("%s: \"%s\" is one line saying %s" % (sid, key, "what turns in this shot" if key == "payoff" else "why my hands do nothing"))
@@ -825,6 +831,37 @@ def same_framing(film):
     return runs, unsaid
 
 
+def climax_faults(film):
+    """-> (climax shot id or None, [fault]). The climax is the shot marked "climax" (one line saying the beat); its
+    beat is the stage marked "climax": true, else its longest stage. The beat must run CLIMAX_MIN s or more, and a
+    cut on the take must keep it whole, in one piece, with no piece of the shot under FRAGMENT s."""
+    marked = [sh for _, sh, _ in film.shots() if sh.get("climax")]
+    if not marked:
+        return None, []
+    sh, out = marked[0], []
+    if len(marked) > 1:
+        out.append("%s are all marked \"climax\"; a film has one climax" % "、".join(x["id"] for x in marked))
+    stages = sh.get("stages") or []
+    if not stages:
+        return sh["id"], out
+    k = next((i for i, st in enumerate(stages) if st.get("climax") is True), max(range(len(stages)), key=lambda i: stages[i]["seconds"]))
+    a = sum(st["seconds"] for st in stages[:k])
+    b = a + stages[k]["seconds"]
+    if stages[k]["seconds"] < CLIMAX_MIN:
+        out.append("%s stage %d, the climax beat, runs %s s; give it %.0f s or more of one continuous stage" % (sh["id"], k + 1, stages[k]["seconds"], CLIMAX_MIN))
+    pieces = cut_pieces(sh)
+    if pieces:
+        ends = [(p, sh["seconds"] if q is None else q) for p, q in pieces]
+        short = [(p, q) for p, q in ends if q - p < FRAGMENT]
+        if short:
+            out.append("%s: the cut leaves the climax shot in fragments (%s s); keep it as pieces of %.0f s or more"
+                       % (sh["id"], ", ".join("%.1f" % (q - p) for p, q in short), FRAGMENT))
+        if not any(p <= a + 0.3 and q >= b - 0.3 for p, q in ends):
+            out.append("%s: the cut does not keep the climax beat (stage %d, about %s-%s s of the take) whole in one piece"
+                       % (sh["id"], k + 1, a, b))
+    return sh["id"], out
+
+
 def silent_stages(sh):
     """-> [(stage number from 1, seconds, mark)] for every stage of a shot with no line spoken in it."""
     return [(k + 1, st.get("seconds", 0), st.get("silent")) for k, st in enumerate(sh.get("stages") or [])
@@ -944,6 +981,13 @@ def study_checks(film):
               "stage of its own or in an insert cut in over the line (\"over\", series/FILM.md), or name it in "
               "\"offscreen\" with why it stays off screen (film B: the bell was told, and every blind judge asked to see it)"
               % (sid, words, name, SHOW_MIN))
+    climax, faults = climax_faults(film)
+    for fault in faults:
+        print("warning: %s (film B: the lamp stopping the blade came out as three fragments under 1.3 s, and every "
+              "judge's first note was that the climax could not be read)" % fault)
+    if climax is None and any(sh.get("payoff") for _, sh, _ in film.shots()):
+        print("note: no shot is marked \"climax\"; mark the one where the story turns most, so check can hold its beat "
+              "to %.0f s or more of one readable shot" % CLIMAX_MIN)
     runs, unsaid = same_framing(film)
     for a, b, size, angle, count in runs:
         print("warning: %s to %s, %d shots in a row, settle on the same framing (%s, %s); change the size or the angle of "
@@ -2158,6 +2202,18 @@ def estimate_seconds(line_chars, scenes):
     return int(round((line_chars / 4.0 + 5.5 * scenes) / 5.0) * 5)
 
 
+def forge_output(path):
+    """The story agent's output (studio-drama-pov-scriptwriter): its folder, its script.json, or its script.md with
+    the script.json beside it. -> the path to convert, or None for a script written in this series' format."""
+    if os.path.isdir(path):
+        return path if os.path.isfile(os.path.join(path, "script.json")) else None
+    if path.lower().endswith(".json"):
+        return path
+    if os.path.basename(path).lower() == "script.md" and os.path.isfile(os.path.join(os.path.dirname(path), "script.json")):
+        return path
+    return None
+
+
 def cmd_intake(script_path, project, like=None, camera=None):
     import intake
     import develop
@@ -2166,10 +2222,25 @@ def cmd_intake(script_path, project, like=None, camera=None):
         die(why)
     project = os.path.abspath(project)
     os.makedirs(os.path.join(project, "source"), exist_ok=True)
+    forged = forge_output(script_path)
+    if forged:                                          # the story agent's own output: convert it, every line checked
+        import forge_intake
+        text, notes, source = forge_intake.to_script(forged)
+        shutil.copyfile(source, os.path.join(project, "source", "script.json"))
+        script_path = kept = os.path.join(project, "source", "script.txt")
+        with open(kept, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        with open(os.path.join(project, "source", "forge-notes.txt"), "w", encoding="utf-8") as handle:
+            handle.write("".join(line + "\n" for line in notes))
+        print("converted the story agent's %s into source/script.txt (series/tools/forge_intake.py)" % os.path.relpath(source))
+        for line in notes:
+            print("note: " + line)
     kept = os.path.join(project, "source", os.path.basename(script_path))
     if os.path.abspath(script_path) != kept:
         shutil.copyfile(script_path, kept)
-    if script_path.lower().endswith(".docx"):           # a Word file is a zip; its text is in word/document.xml
+    if forged:
+        pass                                            # text is the converted script, already kept
+    elif script_path.lower().endswith(".docx"):           # a Word file is a zip; its text is in word/document.xml
         xml = zipfile.ZipFile(script_path).read("word/document.xml").decode("utf-8")
         paras = [re.sub(r"<[^>]+>", "", re.sub(r"<w:(?:br|cr)[^>]*/>", "\n", re.sub(r"<w:tab[^>]*/>", " ", p)))
                  for p in re.findall(r"<w:p[ >].*?</w:p>", xml, re.S)]
