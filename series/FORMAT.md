@@ -137,6 +137,19 @@ A stage with no line is held short. Film B of the 2026-12-06 blind test opened a
 - **The plan is held to 132 spoken characters a minute** (DEVELOP.md §6). When the lines are too few for it, shorten the silent action until it holds; never pad a line in, and never stretch a line to fill a shot.
 - `film.py check` refuses the first two in a shot not yet made and notes the third (in a film already part made, the share binds on the shots still to make, and the whole film's share is a note) with the seconds to cut, before any credit is spent. In the edit an unmarked silent first or last stage keeps only 1.5 s before the first word or after the last.
 
+### Shown, not told
+
+When a line announces the story's turn event (a bell, thunder, a summons, a death), the picture shows it happen. In film B of the 2026-12-06 test the elder said 天钟……九响 while the bell had one clause of a 1 s stage that also lifted the camera; it never read on screen, and all three blind judges of the final cut named it as their one change.
+
+- **Give the event 2 s or more of picture with no line over it**, in a stage of its own, or in an **insert** cut in over the line (`"over"` in FILM.md): the insert's picture replaces part of the host shot while the host's sound and line run on, so showing the event costs no runtime and no density.
+- **The object at rest is not the event.** The bell in the background of a wide is scenery; the bell swinging is the event.
+- If the event stays off screen by design, say so and why in `"offscreen"`.
+- `film.py check` warns, before any spend, when a line names a turn event (`TURN_EVENTS` in film.py) and no stage of 2 s or more without a line pictures it happening.
+
+### Something new in every shot's framing
+
+Three shots in a row that settle on the same size class (close, medium, wide) and the same angle (level, down, up) read as one shot. Film B's #4–#9 (the crowd, the swordsman centred, my fist and the lamp lower right, all level and medium) did. Change the size or the angle of one in the middle: an insert close on the prop, a wide from the step above. `film.py check` warns at plan time, reading the framing from each shot's `ending`, else the last size and angle word of its `camera`; it notes a shot that names neither, which it cannot see.
+
 ### Shot length and camera movement
 
 Every shot runs 5 seconds or longer, about 10 on average, and the camera moves far more than it rests.

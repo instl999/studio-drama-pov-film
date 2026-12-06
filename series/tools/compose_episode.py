@@ -39,7 +39,11 @@ CUE FILE (paths are relative to the cue file; keys starting with "_" are ignored
                      "color": "green", "duck": true,          color: green | red | white
                      "y": 900, "strip": false}],              full layout only, see LAYOUT
           "sfx":   [{"t": 3.0, "file": "ding.wav", "gain_db": -6}],
-          "mute":  [[3.9, 4.2]] },
+          "mute":  [[3.9, 4.2]],
+          "cutaway": [{"file": "insert.mp4", "t": [3.4, 5.9], "src": 0.6}] },
+                                                              optional: from 3.4 to 5.9 s of this
+                                                              clip's time the picture is insert.mp4's
+                                                              from 0.6 s; this clip's sound runs on
         { "flash": [{"file": "clip.mp4", "t": 1.0}, ..],      a flash recap of stills
           "each": 0.2,                                        optional, seconds per still
           "sfx": {"file": "swell.wav", "gain_db": 0},         optional, starts with the recap
@@ -479,7 +483,7 @@ def get_timed(rep, where, value, rng, layer, extra=(), same_place=None):
 
 
 def parse_clip(rep, media, base, where, item):
-    check_keys(rep, item, where, ("file", "scoreboard"), ("trim", "gain_db", "bar", "inpic", "sfx", "mute", "into", "lift"))
+    check_keys(rep, item, where, ("file", "scoreboard"), ("trim", "gain_db", "bar", "inpic", "sfx", "mute", "into", "lift", "cutaway"))
     path, info = get_media(rep, media, base, where + ".file", item.get("file"), "video") \
         if "file" in item else (None, None)
     length = info["duration"] if info else None
@@ -606,6 +610,23 @@ def parse_clip(rep, media, base, where, item):
             rep.err(here + ".t", "%g is outside the part of the clip that is shown, [%g, %g]" % (at, rng[0], rng[1]))
         elif "t" in entry and rng and sfx_path:
             clip["sfx"].append((max(at - rng[0], 0.0), sfx_path, gain))
+
+    clip["cutaway"] = []
+    for n, entry in enumerate(item.get("cutaway", []) if isinstance(item.get("cutaway", []), list) else [None]):
+        here = "%s.cutaway[%d]" % (where, n)
+        if not check_keys(rep, entry, here, ("file", "t"), ("src",)):
+            continue
+        ins_path = get_media(rep, media, base, here + ".file", entry["file"], "video")[0]
+        win, src = get_window(rep, here + ".t", entry["t"]), entry.get("src", 0)
+        if not is_number(src) or src < 0:
+            rep.err(here + ".src", "must be the insert's own seconds where its picture starts")
+        elif win and in_range(rep, here + ".t", win, rng) and rng and ins_path:
+            f0, f1 = local(win[0]), local(win[1])
+            if f1 - f0 < 1 or any(f0 < b1 and a0 < f1 for a0, b1, _, _ in clip["cutaway"]):
+                rep.err(here + ".t", "shorter than one frame, or over another insert")
+            else:
+                clip["cutaway"].append((f0, f1, ins_path, src))
+    clip["cutaway"].sort()
     return clip
 
 
@@ -985,8 +1006,34 @@ def build_command(ffmpeg, episode, out_path, preset, crf, lossless_audio=False):
             frames, samples = item["frames"], item["frames"] * SPF
             src = add_input(item["file"], item["src"][0], item["src"][1] - item["src"][0] + 0.5)
             # exactly `frames` frames: the last one is held if the file runs a little short
+            cuts = item.get("cutaway", [])
             graph.append("[%d:v:0]fps=%d:start_time=0,tpad=stop_mode=clone:stop=-1,trim=end_frame=%d,"
-                         "setpts=PTS-STARTPTS,%s[v%d]" % (src, FPS, frames, fit, n))
+                         "setpts=PTS-STARTPTS,%s[%s%d]" % (src, FPS, frames, fit, "vh" if cuts else "v", n))
+            if cuts:                                        # an insert's picture over part of the clip; its sound stays the clip's
+                parts, at = [], 0
+                for f0, f1, ins, ins_at in cuts:
+                    if f0 > at:
+                        parts.append(("host", at, f0))
+                    parts.append((ins, ins_at, f1 - f0))
+                    at = f1
+                if at < frames:
+                    parts.append(("host", at, frames))
+                hosts = [p for p in parts if p[0] == "host"]
+                if len(hosts) > 1:
+                    graph.append("[vh%d]split=%d%s" % (n, len(hosts), "".join("[vh%d_%d]" % (n, k) for k in range(len(hosts)))))
+                labels, k = [], 0
+                for m, (what, a, b) in enumerate(parts):
+                    label = "vc%d_%d" % (n, m)
+                    if what == "host":
+                        graph.append("[%s]trim=start_frame=%d:end_frame=%d,setpts=PTS-STARTPTS[%s]"
+                                     % ("vh%d_%d" % (n, k) if len(hosts) > 1 else "vh%d" % n, a, b, label))
+                        k += 1
+                    else:
+                        isrc = add_input(what, a, b / float(FPS) + 0.5)
+                        graph.append("[%d:v:0]fps=%d:start_time=0,tpad=stop_mode=clone:stop=-1,trim=end_frame=%d,"
+                                     "setpts=PTS-STARTPTS,%s[%s]" % (isrc, FPS, b, fit, label))
+                    labels.append("[%s]" % label)
+                graph.append("%sconcat=n=%d:v=1:a=0[v%d]" % ("".join(labels), len(labels), n))
             if item["has_audio"]:
                 graph.append("[%d:a:0]aresample=%d:async=1:first_pts=0,%s,apad=whole_len=%d,atrim=end_sample=%d,"
                              "asetpts=N/SR/TB%s[a%d]" % (src, SR, audio_fmt, samples, samples, gain_filter(item), n))

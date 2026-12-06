@@ -118,10 +118,10 @@ def main():
     rows = {}
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) >= 5 and re.fullmatch(r"S\d\d", cells[0]):
+        if len(cells) >= 5 and re.fullmatch(r"S\d\d[a-z]?", cells[0]):
             rows[cells[0]] = (int(re.match(r"(\d+)", cells[2]).group(1)),
                               [tuple(part.split("=", 1)) for part in cells[4].split("；") if "=" in part])
-    pieces = re.split(r"(?m)^## (S\d\d)\s*$", text)[1:]
+    pieces = re.split(r"(?m)^## (S\d\d[a-z]?)\s*$", text)[1:]
     sections = {pieces[i]: pieces[i + 1] for i in range(0, len(pieces), 2)}
 
     failed = 0

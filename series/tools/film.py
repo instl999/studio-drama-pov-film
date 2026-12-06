@@ -90,6 +90,27 @@ SILENT_SHARE_MAX = 0.15                     # the share of the planned runtime t
 SILENT_MARKS = ("hook", "payoff")
 MIN_CHARS_PER_MIN = 132                     # spoken characters a minute of the plan (DEVELOP.md §6, the density rule)
 SPEECH = re.compile(r"“[^”]+”")
+# Shown, not told (film B, 2026-12-06): a line said 天钟……九响, the bell got one clause of a 1 s stage that also lifted
+# the camera, and all three blind judges asked to see it ring. A turn event a line announces is shown on its own:
+# SHOW_MIN s or more of picture with no line over it (a stage, or an insert cut in over the line, "over").
+SHOW_MIN = 2
+TURN_EVENTS = [                             # (name, a line that announces it, a picture of it happening); sound is not shown,
+    ("钟", r"钟", r"钟[^，。；]{0,8}?(?:荡|摆|晃|震|撞)|撞钟|敲钟"),        # and the object at rest in the background is not either
+    ("雷", r"雷|闪电", r"闪电|雷[^，。；]{0,6}?(?:劈|炸)"),
+    ("鼓", r"(?<!打)鼓(?![励起掌劲足])", r"鼓槌|擂鼓|敲鼓|击鼓|鼓面[^，。；]{0,6}?(?:震|颤)"),
+    ("号角", r"号角", r"吹[^，。；]{0,4}?号角|号角[^，。；]{0,6}?(?:举|吹)"),
+    ("圣旨", r"圣旨|诏书|传召|召见|宣召", r"(?:展开|捧着|宣读|举着)[^，。；]{0,6}?(?:圣旨|诏书)|信使|使者[^，。；]{0,6}?(?:进|到|跑|下马)"),
+    ("死", r"死了|去世|过世|断气|咽气|驾崩", r"尸|遗体|断气|咽气|闭上了?眼|合上了?眼|灵堂|蒙上白布"),
+    ("枪", r"枪响|开枪|枪声|中枪", r"扣下扳机|开枪|枪口[^，。；]{0,6}?(?:火光|冒烟|喷)"),
+    ("爆炸", r"爆炸|炸了|炸开", r"爆炸|炸开|火球|火光冲天"),
+    ("火", r"着火|失火|走水|烧起来", r"火舌|烈火|火海|浓烟"),
+    ("地震", r"地震", r"地震|地面裂开|房梁晃"),
+]
+# The same framing (film B, #4-#9: the crowd, the swordsman centred, my fist and the lamp lower right, read as one
+# shot). Size class and angle of the frame a shot settles on: its ending, else the last word of its camera line.
+SIZES = [("close", r"大?特写"), ("medium", r"中近景|近景|中景|胸口以上|腰部以上|肩膀以上|半身"), ("wide", r"全景|远景|全身")]
+ANGLES = [("down", r"俯视|俯看|俯拍|往下看|向下看"), ("up", r"仰视|仰拍|仰望|往上看"), ("level", r"平视")]
+SAME_FRAMING_RUN = 3                        # this many shots in a row on one size class and angle is a warning
 HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指尖|手)|(?:左手|右手|双手|手掌|手指|指尖)(?!机)|我(?:伸手|抬手|用手|把手|握|攥|捏|摸|按|推|拉|接过|递|拍|扶|捧|拿|抓|翻|掀|拧|敲|拎|撕|签)")
 # a person's distance from the lens, as a shot writes it: 离镜头约八十公分, 离镜头不到一米, 离镜头约零点六米, 离镜头约半米
 NEAR = re.compile(r"离镜头[^，。；、]{0,4}?(不到|约|大约|只有|仅)?(半|[零〇一二两三四五六七八九十点\d.]+)\s*(公分|厘米|米)")
@@ -254,6 +275,7 @@ class Film:
                 for st in music["stretches"]:
                     if not st.get("mood") and not st.get("track"):
                         out.append("film.json: music stretch from %s has no \"mood\" (a folder of the library's bgm/) or \"track\"" % st.get("from"))
+        hosts = []                                      # shots so far that an insert may be cut in over
         for sc in d["scenes"]:
             where = sc.get("id", "?")
             if "into" in sc and (not self.wide or sc["into"] not in INTO):
@@ -287,6 +309,18 @@ class Film:
                         out.append("%s: \"cut\" is [in, out] in the take's seconds (out may be null for the end, at least 1.5 s kept), "
                                    "or a list of such pieces in order ([[0.4, 1.6], [4.4, null]], each at least 0.5 s), with "
                                    "\"cut_why\" saying what it cuts away" % sid)
+                if "over" in sh:                        # an insert: its picture over part of a host shot, the host's sound on
+                    over = sh["over"]
+                    host = next((x for x in hosts if x["id"] == over.get("shot")), None) if isinstance(over, dict) else None
+                    if not host or not isinstance(over.get("at"), (int, float)) or not 0 <= over["at"] < host.get("seconds", 0):
+                        out.append("%s: \"over\" is {\"shot\": an earlier shot that is not an insert, \"at\": where in that "
+                                   "shot's take (seconds) this picture comes in}" % sid)
+                    if sh.get("lines"):
+                        out.append("%s: an insert has no lines of its own; the host's line runs on under it" % sid)
+                    if len(cut_pieces(sh) or [[0, None]]) > 1:
+                        out.append("%s: an insert's \"cut\" is one piece, [in, out]" % sid)
+                if not is_insert(sh):
+                    hosts.append(sh)
                 for alias, look in sh.get("people", {}).items():
                     if alias not in d["people"]:
                         out.append("%s: %r is not in people" % (sid, alias))
@@ -392,8 +426,8 @@ class Film:
             out.append((alias, d["props"][alias]["image"], REF_PROP % alias))
         if sh.get("match_from"):
             out.append(("匹配帧", "out/%s/%s.last.png" % (self.episode, sh["match_from"]), REF_MATCH))
-        if sh.get("chain", n > 0) and n > 0:
-            prev = sc["shots"][n - 1]["id"]
+        prev = chain_source(sc, n)
+        if sh.get("chain", not is_insert(sh)) and prev:
             out.append(("前段尾帧", "out/%s/%s.last.png" % (self.episode, prev), REF_TAIL))
         if sh.get("previs"):
             out.append(("预演", "previs/%s/ref/%s.mp4" % (self.episode, sh["id"]), REF_PREVIS))
@@ -724,6 +758,73 @@ def near_faces(sh):
     return found
 
 
+def is_insert(sh):
+    """An insert: a shot whose picture is cut in over part of a host shot while the host's sound and lines run on
+    ("over": {"shot": "S12", "at": 3.4}, the host's take seconds). It costs no runtime and no density."""
+    return isinstance(sh.get("over"), dict)
+
+
+def chain_source(sc, n):
+    """The shot a scene's shot n chains from: the nearest earlier shot that is not an insert (None for the first)."""
+    for k in range(n - 1, -1, -1):
+        if not is_insert(sc["shots"][k]):
+            return sc["shots"][k]["id"]
+    return None
+
+
+def picture_of(text):
+    """A stage's picture: its words without the spoken lines and the <sounds>."""
+    return re.sub(r"<[^>]*>", "", SPEECH.sub("", text))
+
+
+def told_events(film):
+    """-> [(shot id, words, event)] for each turn event (TURN_EVENTS) a line announces that no shot shows: no stage of
+    SHOW_MIN s or more, with no line over it, puts it in the picture, and "offscreen" does not name it."""
+    off = film.d.get("offscreen") or {}
+    shown = set()
+    for _, sh, _ in film.shots():
+        for st in sh.get("stages") or []:
+            if st.get("seconds", 0) >= SHOW_MIN and not SPEECH.search(st.get("text", "")):
+                pic = picture_of(st["text"])
+                shown.update(name for name, _, seen in TURN_EVENTS if re.search(seen, pic))
+    out, named = [], set()
+    for _, sh, _ in film.shots():
+        for _, words in sh.get("lines", []):
+            text = words if isinstance(words, str) else "".join(words)
+            for name, said, _ in TURN_EVENTS:
+                if name not in shown and name not in off and name not in named and re.search(said, text):
+                    named.add(name)
+                    out.append((sh["id"], text, name))
+    return out
+
+
+def framing(sh):
+    """-> (size class, angle) of the frame a shot settles on: from its ending, else the last such word of its camera
+    line; None where neither says."""
+    def find(text, table, last=False):
+        hits = sorted((m.start(), name) for name, rx in table for m in re.finditer(rx, text))
+        return (hits[-1] if last else hits[0])[1] if hits else None
+    end, cam = sh.get("ending", ""), sh.get("camera", "")
+    return (find(end, SIZES) or find(cam, SIZES, last=True), find(end, ANGLES) or find(cam, ANGLES, last=True))
+
+
+def same_framing(film):
+    """-> ([(first id, last id, size, angle, count)] for runs of SAME_FRAMING_RUN or more shots in a row on one size
+    class and angle, [ids that name no size or angle]). A shot that does not say breaks a run."""
+    runs, unsaid, run = [], [], []
+    for _, sh, _ in film.shots() + [(None, {"id": None}, None)]:
+        f = framing(sh) if sh["id"] else (None, None)
+        if sh["id"] and None in f:
+            unsaid.append(sh["id"])
+        if run and (None in f or f != run[0][1]):
+            if len(run) >= SAME_FRAMING_RUN:
+                runs.append((run[0][0], run[-1][0]) + run[0][1] + (len(run),))
+            run = []
+        if None not in f:
+            run.append((sh["id"], f))
+    return runs, unsaid
+
+
 def silent_stages(sh):
     """-> [(stage number from 1, seconds, mark)] for every stage of a shot with no line spoken in it."""
     return [(k + 1, st.get("seconds", 0), st.get("silent")) for k, st in enumerate(sh.get("stages") or [])
@@ -738,6 +839,8 @@ def dead_air(film):
     rc, out, total, silent, chars, open_shots = 0, [], 0, 0, 0, 0
     open_total = open_silent = 0
     for _, sh, _ in film.shots():
+        if is_insert(sh):                               # cut in over a line: no runtime, no silence of its own
+            continue
         made = film.shot_state(sh["id"])["status"] in ("drafted", "accepted")
         open_shots += not made
         total += sh["seconds"]
@@ -782,8 +885,9 @@ def study_checks(film):
     rc, first = 0, film.camera == "first"
     at, starts = 0, []
     for sc, sh, _ in film.shots():
-        starts.append((at, sh))
-        at += sh["seconds"]
+        if not is_insert(sh):                           # an insert plays over its host: no time of its own
+            starts.append((at, sh))
+            at += sh["seconds"]
     total = at
     for sc in film.d["scenes"]:
         texts = {sh["id"]: " ".join(st["text"] for st in sh.get("stages", [])) for sh in sc.get("shots", []) if "raw" not in sh}
@@ -810,7 +914,7 @@ def study_checks(film):
                     print("%s: a face %.1f m from the lens (%s); keep a face about 1 m away or further: closer than that it "
                           "bulges whatever the lens, and reads as an action camera" % (sid, d, words))
                     rc = 1
-                if not HAND.search(text) and not sh.get("hands_none"):
+                if not HAND.search(text) and not sh.get("hands_none") and not is_insert(sh):
                     print("%s: my hands do nothing in any stage; give them an action (take, give, press, sign, a handshake) "
                           "or say why not in \"hands_none\"" % sid)
                     rc = 1
@@ -835,6 +939,18 @@ def study_checks(film):
     for line in notes:
         print(line)
     rc = rc or quiet_rc
+    for sid, words, name in told_events(film):
+        print("warning: %s says 「%s」 but no shot shows the %s: give it %d s or more of picture with no line over it, in a "
+              "stage of its own or in an insert cut in over the line (\"over\", series/FILM.md), or name it in "
+              "\"offscreen\" with why it stays off screen (film B: the bell was told, and every blind judge asked to see it)"
+              % (sid, words, name, SHOW_MIN))
+    runs, unsaid = same_framing(film)
+    for a, b, size, angle, count in runs:
+        print("warning: %s to %s, %d shots in a row, settle on the same framing (%s, %s); change the size or the angle of "
+              "one in the middle (film B's #4-#9 read as one shot)" % (a, b, count, size, angle))
+    if unsaid:
+        print("note: %s name%s no shot size or angle in the ending or the camera line (特写/近景/中景/全景, 平视/俯视/仰视); "
+              "the variety check cannot see %s" % ("、".join(unsaid), "s" if len(unsaid) == 1 else "", "it" if len(unsaid) == 1 else "them"))
     early = sum(1 for t, _ in starts if t < 15)
     if early < 3:
         print("only %d shot(s) start in the first 15 s; the opening needs three or more (inserts are allowed)" % early)
@@ -1335,12 +1451,12 @@ def cmd_draft(film, only, run, keep=False):
         note = ""
         if run:                                         # a shot cut short hands on the frame at its out-point
             for a, p in chain:
-                src = sh["match_from"] if a == "匹配帧" else sc["shots"][n - 1]["id"]
+                src = sh["match_from"] if a == "匹配帧" else chain_source(sc, n)
                 if cut_out(film, src) is not None and os.path.isfile(film.path("out", film.episode, src + ".mp4")):
                     last_frame(film, src)
         unmade = [(a, p) for a, p in chain if not os.path.isfile(film.path(p))]
         if unmade:
-            prev = sh["match_from"] if unmade[0][0] == "匹配帧" else sc["shots"][n - 1]["id"]
+            prev = sh["match_from"] if unmade[0][0] == "匹配帧" else chain_source(sc, n)
             if not run:
                 note = "  after %s" % prev
             elif not last_frame(film, prev):
@@ -1698,8 +1814,8 @@ def trim_rule(film, shots, i):
 
 def build_plan(film, final, out_name=None):
     d, ep = film.d, film.episode
-    shots = film.shots()
-    items, first_item = [], {}
+    shots = [x for x in film.shots() if not is_insert(x[1])]    # an insert is cut in over its host, not an item
+    items, first_item, host_items = [], {}, {}
     narrate = not film.wide or d.get("narration_lines") is True        # 16:9 films draw no narration lines unless asked
     sfx_dir, missing_sfx = film.path("post", d["sfx_dir"]) if d.get("sfx_dir") else env.sfx(), []
     for i, (sc, sh, _) in enumerate(shots):
@@ -1745,6 +1861,17 @@ def build_plan(film, final, out_name=None):
             item["sfx"] = sfx
         if len(pieces) <= 1:
             items.append(item)
+        host_items[sh["id"]] = list(range(first_item[sh["id"]], len(items)))
+    for _, ins, _ in film.shots():                      # the insert's picture over the piece of the host it lands in
+        if not is_insert(ins):
+            continue
+        at = ins["over"]["at"]
+        spans = [(k, items[k].get("trim") or [0, None]) for k in host_items.get(ins["over"]["shot"], [])]
+        fits = [k for k, (a, b) in spans if a <= at and (b is None or at < b)]
+        if not fits:
+            die("%s: \"over\" puts it at %s s of %s, which the cut of %s does not keep" % (ins["id"], at, ins["over"]["shot"], ins["over"]["shot"]))
+        lo, hi = (cut_pieces(ins) or [[0, None]])[0]
+        items[fits[0]].setdefault("cutaway", []).append({"clip": ins.get("take", ins["id"]), "at": at, "trim": [lo, hi]})
     card = d.get("end_card")
     clips = ep + ("/" + UPSCALED if final and d.get("finish") in UPSCALE_FINISHES else "")   # the final cut of an upscaled film: the 1080p takes
     if card:

@@ -518,6 +518,116 @@ save(os.path.join(proj, "film.json"), d)
 check("the next shot chains from the frame at a cut's out-point, not the take's last frame",
       apart(at_out, gray(s05, 3.95)) < 1 and apart(at_out, at_end) > 2, str((apart(at_out, gray(s05, 3.95)), apart(at_out, at_end))))
 
+# ---------------------------------------------------------------- 3d. shown, not told: an insert over a line, the told event
+INSERT = {"id": "S04b", "seconds": 4, "over": {"shot": "S04", "at": 1.6}, "cut": [0.5, 2.5], "cut_why": "the bell at its swing",
+          "hands_visible": False, "hands_none": "an insert of the bell", "people": {}, "setup": ["钟楼在院子东头。"],
+          "track": "钟自己响了。", "ending": "最后一帧停在铜钟的特写上，仰视。",
+          "stages": [{"seconds": 4, "text": "钟楼上那口铜钟没有人碰，钟身自己荡了起来，钟口划过一道弧，<当——一声钟鸣>"}]}
+red = os.path.join(proj, "out", "E01", "S04b.mp4")
+ff("-f", "lavfi", "-i", "color=c=red:s=1280x720:r=24:d=4", "-f", "lavfi", "-i", "sine=f=1000:sample_rate=48000:d=4",
+   "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", red)
+base_cut, base_quiet = os.path.join(work, "base.mp4"), os.path.join(work, "base.nomusic.mp4")
+rc, out = run("compose", proj)
+shutil.copy(cut, base_cut)
+shutil.copy(quiet, base_quiet)
+base_items = load(os.path.join(proj, "post", "E01.cues.json"))["items"]
+
+
+def with_insert(change=None):
+    e = json.loads(json.dumps(d))
+    e["scenes"][1]["shots"].insert(1, json.loads(json.dumps(INSERT)))
+    if change:
+        change(e)
+    save(os.path.join(proj, "film.json"), e)
+    return e
+
+
+with_insert()
+rc, out = run("check", proj)
+payoffs = [x for x in out0.splitlines() if x.startswith("payoffs at")]
+check("an insert passes check and takes no runtime: the payoffs keep their times",
+      rc == 0 and payoffs and payoffs[0] in out, out[-1500:])
+fi = F.Film(proj)
+sc_i = fi.d["scenes"][1]
+model = F.MODELS[fi.d["finish"]]
+tails = {sh["id"]: [p for a, p, _ in fi.refs(sc_i, sh, n, model) if a == "前段尾帧"] for n, sh in enumerate(sc_i["shots"])}
+check("an insert does not chain, and the shot after it chains from the host, not the insert",
+      tails["S04b"] == [] and tails["S05"] == ["out/E01/S04.last.png"], str(tails))
+rc, out = run("compose", proj)
+ins_items = load(os.path.join(proj, "post", "E01.cues.json"))["items"] if rc == 0 else []
+host = [it for it in ins_items if it["file"].endswith("/S04.mp4")]
+base_host = [it for it in base_items if it["file"].endswith("/S04.mp4")]
+check("the host keeps its trim, its lines and their subtitle times exactly; the insert rides on it, picture only",
+      rc == 0 and len(ins_items) == len(base_items) and host and host[0].get("bar") == base_host[0].get("bar")
+      and host[0].get("trim") == base_host[0].get("trim") and host[0].get("cutaway", [{}])[0].get("t") == [1.6, 3.6],
+      out[-400:] + json.dumps(host, ensure_ascii=False)[:400])
+check("the cut runs exactly as long as without the insert", os.path.isfile(cut) and abs(probe(cut)[2] - probe(base_cut)[2]) < 0.02,
+      "%s vs %s" % (probe(cut)[2] if os.path.isfile(cut) else None, probe(base_cut)[2]))
+changed, reds = 0, 0
+for k in range(int(dur * 4)):
+    t = k / 4.0
+    a, b = gray(cut, t), gray(base_cut, t)
+    if apart(a, b) > 3:
+        changed += 1
+        mean = sum(a) / float(len(a))
+        reds += sum(abs(x - mean) for x in a) / len(a) < 8 < apart(a, b)    # the flat red insert, not the busy test card
+check("the picture changes for the insert's 2 s only, and what shows there is the insert (flat red, not the test card)",
+      7 <= changed <= 9 and reds == changed, "changed %d samples, %d red" % (changed, reds))
+
+
+def pcm(path):
+    raw = subprocess.run([FFMPEG, "-nostdin", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                         capture_output=True).stdout
+    return [abs(int.from_bytes(raw[i:i + 2], "little", signed=True)) for i in range(0, len(raw) - 1, 2)]
+
+
+qa, qb = pcm(quiet), pcm(base_quiet)
+worst = max(abs(sum(qa[i:i + 800]) - sum(qb[i:i + 800])) / 800.0 for i in range(0, min(len(qa), len(qb)) - 800, 800))
+check("the sound under the insert is the host's: the no-music cut sounds the same with and without it", worst < 30, "worst %.1f" % worst)
+with_insert(lambda e: e["scenes"][1]["shots"][1]["over"].update(at=7.5))
+rc, out = run("compose", proj)
+check("an insert placed past the picture kept of its host is refused", rc != 0 and "outside the picture kept of the host" in out, out[-300:])
+with_insert(lambda e: e["scenes"][1]["shots"][1].update(lines=[["村长", "当"]]))
+rc, out = run("check", proj)
+check("an insert has no lines of its own", rc != 0 and "an insert has no lines" in out, out[-300:])
+with_insert(lambda e: e["scenes"][1]["shots"][1]["over"].update(shot="S09"))
+rc, out = run("check", proj)
+check("an insert names an earlier host", rc != 0 and "\"over\" is" in out, out[-300:])
+
+
+def bell_said(e):
+    sh = e["scenes"][1]["shots"][0]
+    sh["lines"][0][1] = "钟响了第4回"
+    sh["stages"][0]["text"] = sh["stages"][0]["text"].replace("这是第4回", "钟响了第4回")
+
+
+e = json.loads(json.dumps(d))
+bell_said(e)
+save(os.path.join(proj, "film.json"), e)
+rc, told = run("check", proj)
+with_insert(bell_said)
+rc_shown, shown_out = run("check", proj)
+e["offscreen"] = {"钟": "the bell is heard from the next valley; it is never in sight"}
+save(os.path.join(proj, "film.json"), e)
+rc_off, off_out = run("check", proj)
+check("a line that announces the turn event with no shot showing it is warned; an insert that shows it, or \"offscreen\", clears it",
+      "warning: S04 says 「钟响了第4回」 but no shot shows the 钟" in told and "no shot shows" not in shown_out
+      and "no shot shows" not in off_out and rc_shown == 0, told[-400:] + shown_out[-300:])
+e = json.loads(json.dumps(d))
+for sh in e["scenes"][0]["shots"]:
+    sh["ending"] = "最后一帧停在村长胸口以上的平视近景上。"
+save(os.path.join(proj, "film.json"), e)
+rc, same = run("check", proj)
+e["scenes"][0]["shots"][1]["ending"] = "最后一帧停在村长胸口以上的俯视近景上。"
+save(os.path.join(proj, "film.json"), e)
+rc, varied = run("check", proj)
+check("three shots in a row on one size class and angle are warned at plan time; changing the angle of the middle one clears it",
+      "warning: S01 to S03, 3 shots in a row, settle on the same framing (medium, level)" in same and "same framing" not in varied,
+      same[-400:] + varied[-300:])
+save(os.path.join(proj, "film.json"), d)
+os.remove(red)
+run("compose", proj)
+
 # ---------------------------------------------------------------- 4. the text: no strip, premise on the left
 frame = os.path.join(work, "f.raw")
 ff("-ss", "1.0", "-i", cut, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", frame)

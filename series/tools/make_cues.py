@@ -34,6 +34,9 @@ plan are relative to the plan file.
                                                 # cut the silent picture: keep pad_head s before the first word and
                                                 # pad_tail s after the voice of the last line dies away
           "sfx": [{"from_end": 0.29, ...}]      # an effect placed this long before the end of the trimmed clip
+          "cutaway": [{"clip": "S12b", "at": 3.4, "trim": [0.6, 3.1]}]
+                                                # an insert: from 3.4 s of this clip's own time the picture is S12b's
+                                                # 0.6-3.1 s; this clip's sound, lines and timing run on underneath
 and, for the whole plan, "music": [{"file": "/path/track.mp3", "from": 0}, ...] (passed through: the bed, one
 track per stretch, each from the item it starts at). An effect or narration line outside the trimmed picture is
 dropped or shortened.
@@ -269,6 +272,17 @@ def main():
         for key in ("into", "lift"):
             if key in item:
                 out[key] = item[key]
+        for c in item.get("cutaway", []):                # an insert's picture over the host; the host's sound and lines run on
+            insert = os.path.join(base, plan["clips"], c["clip"] + ".mp4")
+            if not os.path.exists(insert):
+                fail("%s: insert clip not found: %s" % (where, insert))
+            a, b = c.get("trim") or [0.0, None]
+            b = duration(insert) if b is None else b
+            span = [round(c["at"], 2), round(c["at"] + b - a, 2)]
+            if span[0] < lo - 0.01 or span[1] > hi + 0.01:
+                fail("%s (%s): the insert %s runs %.2f-%.2f, outside the picture kept of the host (%.2f-%.2f)"
+                     % (where, clip, c["clip"], span[0], span[1], lo, hi))
+            out.setdefault("cutaway", []).append({"file": rel(plan["clips"], c["clip"] + ".mp4"), "t": span, "src": round(a, 3)})
         if "inpic" in out:
             kept = []
             for e in out["inpic"]:
