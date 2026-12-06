@@ -32,10 +32,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import intake  # noqa: E402
 
-POV = re.compile(r"第一人称|POV|主人公|^我", re.I)          # the story agent's own test (jimeng._POV_RE), plus 我/主人公
+POV = re.compile(r"第一人称|POV|主人公|^我|[「“\"『]我[」”\"』]", re.I)
+                                    # the story agent's own test (第一人称|POV), plus 主人公, a name 我…, a role 主角「我」
+POV_ID = "char_me"                  # the id the story agent gives the protagonist
 TIME = re.compile(r"\d+|[零一二三四五六七八九十两半]+(?:年|月|日|天|点|时|小时|分钟)|年代|"
                   r"当晚|今晚|当天|次日|翌日|第二天|深夜|凌晨|清晨|傍晚|夜里|午后|中午|早上|晚上")
                                                              # a caption that names a time; "*..." is flower text
+SERIES_MIN, SERIES_ASK = 60, 75                               # this series' shortest film, and the length to ask for
 NAME_MAX = 6                                                 # intake reads a speaker label of 6 characters or fewer
 CN = "零一二三四五六七八九"
 
@@ -72,7 +75,7 @@ def cast_of(d):
     labels, pov, notes = {}, set(), []
     for ch in (d.get("bible") or {}).get("characters", []):
         cid, name = ch.get("id", ""), flat(ch.get("name", ""))
-        if POV.search(name) or POV.search(flat(ch.get("role", ""))):
+        if cid == POV_ID or POV.search(name) or POV.search(flat(ch.get("role", ""))):
             pov.add(cid)
             labels[cid] = "主人公"
             continue
@@ -157,8 +160,16 @@ def convert(d):
     skipped = [k for k in ("sfx", "bgm_cue") if any(sh.get(k) for sh in d.get("shots", []))]
     if skipped:
         report.append("not carried: %s (this series lays its own sound in the shots and its bed in the edit)" % ", ".join(skipped))
-    report.append("the story agent planned %s at %s s, mode %s; this series makes 16:9, 60 to 110 s"
-                  % (meta.get("aspect_ratio", "?"), meta.get("target_duration_sec", "?"), meta.get("mode", "?")))
+    report.append("the story agent planned %s at %s s, mode %s, form %s; this series makes 16:9, 60 to 110 s"
+                  % (meta.get("aspect_ratio", "?"), meta.get("target_duration_sec", "?"), meta.get("mode", "?"), meta.get("form", "?")))
+    try:
+        short = float(meta.get("target_duration_sec") or 0) < SERIES_MIN
+    except (TypeError, ValueError):
+        short = False
+    if short:
+        report.append("SHORT: the script runs under %d s, and its lines may not be padded. Ask the story agent again in this "
+                      "series' shape (/drama <topic> 16:9，%d 秒左右，剧情 — it reads a length and aspect from the request) "
+                      "before planning shots" % (SERIES_MIN, SERIES_ASK))
     if not pov:
         report.append("no first-person character in bible.characters: the script is written third person")
     return "\n".join(out).rstrip("\n") + "\n", notes + report, expected

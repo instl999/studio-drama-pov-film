@@ -36,7 +36,7 @@ def run(*args):
 
 # The shape the story agent writes (its examples/layoff_twist_demo.json and life_sim_1977_2023_demo.json), invented here.
 SCRIPT = {
-    "meta": {"title": "《端盘子的人，是董事长》", "topic": "测试", "mode": "B", "target_duration_sec": 60, "aspect_ratio": "9:16", "form": "skit"},
+    "meta": {"title": "《端盘子的人，是董事长》", "topic": "测试", "mode": "B", "target_duration_sec": 30, "aspect_ratio": "9:16", "form": "gag"},
     "bible": {
         "characters": [
             {"id": "char_me", "name": "我（第一人称POV主角）", "role": "protagonist", "voice_tone": "平静"},
@@ -80,9 +80,25 @@ check("the protagonist speaks as 主人公", "主人公（平静）：好，我�
 check("a new scene where the scene changes, dated from its caption", "画面一：（年会当晚）" in text and "画面二：（八点整）" in text, text)
 check("出场 lists everyone but me, named before any bracket", "出场：李经理、宴会厅里的" in text, text)
 check("a caption that is not a time is listed, not carried", "*大事不妙" not in text and any("*大事不妙" in n for n in notes), notes)
+check("a script under the series' 60 s is called SHORT, with how to ask again", any(n.startswith("SHORT") and "16:9" in n for n in notes), notes)
+long_one = copy.deepcopy(SCRIPT)
+long_one["meta"]["target_duration_sec"] = 80
+check("  and a long enough one is not", not any(n.startswith("SHORT") for n in forge_intake.convert(long_one)[1]))
 check("sound and music cues are listed as not carried", any("sfx, bgm_cue" in n for n in notes), notes)
 check("a colon inside a line is written so it stays one line, and listed",
       "主持人说，董事长马上到！" in text and any("colon" in n for n in notes), notes)
+named = copy.deepcopy(SCRIPT)                                      # film C: 新董事长, role 主角「我」, id char_me
+named["bible"]["characters"][0].update(name="新董事长", role="主角「我」：被派去年会端盘子的董事长")
+named_text, named_notes, _ = forge_intake.convert(named)
+check("the protagonist is found by role 主角「我」 or id char_me, not only by name",
+      "主人公（平静）：好，我端稳。" in named_text and "新董事长" not in named_text.split("出场：")[1].split("\n")[0]
+      and not any("third person" in n for n in named_notes), named_text)
+other = copy.deepcopy(named)
+other["bible"]["characters"][0]["id"] = "char_ceo"
+for sh in other["shots"]:
+    sh["characters"] = ["char_ceo" if c == "char_me" else c for c in sh["characters"]]
+    sh["speaker"] = "char_ceo" if sh["speaker"] == "char_me" else sh["speaker"]
+check("  by role alone", "主人公（平静）：好，我端稳。" in forge_intake.convert(other)[0])
 tampered = text.replace("别丢人", "别丢脸")
 check("a line changed after conversion is caught", any("别丢人" in f for f in forge_intake.verify(tampered, expected)),
       forge_intake.verify(tampered, expected))
