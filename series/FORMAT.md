@@ -127,6 +127,15 @@ Where the script allows it, a line or gesture from someone's exit is answered wh
 9. **No more than two hands touch at once.** A clasp of three or four hands (his two hands closing round my fist on the ruler) came out as one fused knot in every take, and all three reviewers of the finished test film named it the worst hand in it. Stage the moment as one hand over one fist, framed so the fingers separate: his right hand over my fist, his left hand let go or out of frame. `film.py check` refuses a shot not yet made that writes more than two hands touching in one clause (mine and someone else's: 双手, 两只手, 左手 and 右手 against 包住, 握住, 盖在, 托着…); a hand written as letting go (左手松开) is not counted.
 10. **What the hands wear is written, and a change is a stage line.** Say in each era's `hands` whether there are gloves, a watch, a ring, a bandage. If nothing is said, the model adds what the work suggests: a work glove appeared on one hand in two 2006 shots of the test film and was gone in the next two, the same afternoon. A glove taken off, a watch put on, a sleeve rolled up happens in a stage, in the shot where it happens (主人公的右手把手套摘下来，塞进裤兜), and every later shot of the era says the new state.
 
+### Dead air
+
+A stage with no line is held short. Film B of the 2026-12-06 blind test opened almost every shot on a silent stage (a walk, a run, a rise, a thrust), so about 25 s of its 84.5 s had no line and it ran at 96 spoken characters a minute. All three blind judges gave it shot design, visuals and immersion, and all three gave "keep watching" to the reference, on the silences alone.
+
+- **A stage with no line runs 1.5 s at most.** Write the walk-up as a step, the rise as a rise; let the line start in the stage that has the action. The exceptions are the hook and the payoff: mark that stage `"silent": "hook"` or `"silent": "payoff"`.
+- **Stages with no line are at most 15% of the planned runtime**, marked ones included.
+- **The plan is held to 132 spoken characters a minute** (DEVELOP.md §6). When the lines are too few for it, shorten the silent action until it holds; never pad a line in, and never stretch a line to fill a shot.
+- `film.py check` refuses the first two in a shot not yet made and notes the third with the seconds to cut, before any credit is spent. In the edit an unmarked silent first or last stage keeps only 1.5 s before the first word or after the last.
+
 ### Shot length and camera movement
 
 Every shot runs 5 seconds or longer, about 10 on average, and the camera moves far more than it rests.

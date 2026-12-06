@@ -80,6 +80,8 @@ def shot(i):
           "track": "从平静到心头一热。", "ending": "最后一帧停在村长的笑脸上。",
           "stages": [{"seconds": a, "text": first}, {"seconds": b, "text": "村长握住我的手又说：“你回来了%d次”" % (i + 1)}],
           "lines": ([] if i == 4 else [["村长", "这是第%d回" % (i + 1)]]) + [["村长", "你回来了%d次" % (i + 1)]]}
+    if i == 4:                                          # marked as the hook: its silent stage is allowed and kept whole
+        sh["stages"][0]["silent"] = "hook"
     if i in PAYOFF:
         sh["payoff"] = PAYOFF[i]
     return sh
@@ -113,6 +115,7 @@ save(os.path.join(lib, "catalog.json"), {"schema_version": 1, "assets": assets})
 
 # ---------------------------------------------------------------- 1. the prompt and the rules
 rc, out = run("check", proj)
+out0 = out
 check("a 16:9 film written to the study's rules passes check", rc == 0 and "0 failed" in out and "payoffs at 5 (S02)" in out, out)
 shots_md = open(os.path.join(proj, "shots", "E01.md"), encoding="utf-8").read()
 check("its prompts say landscape and carry the first-person lock",
@@ -197,6 +200,22 @@ variant(lambda d: d["scenes"][0]["shots"][0].update(take="S06"),
 variant(lambda d: d["scenes"][0]["shots"][0].update(match_from="S03"), "must name an earlier shot", "match_from must name an earlier shot")
 variant(lambda d: d["scenes"][0]["shots"][0].update(props=["旧尺子"]), "prop 旧尺子 is not in", "a shot naming an unknown prop fails")
 variant(lambda d: d.update(props={"旧尺子": {"image": "cast/旧尺子.png"}}), "needs a \"body\"", "a prop still to be drawn needs a body")
+# dead air: a stage with no line is held short, the plan's silence is capped, the density is warned before any spend
+check("a plan under 132 spoken characters a minute is told how much silent action to cut, before any spend (a note, not a fail)",
+      "spoken characters a minute as planned" in out0 and "rather than pad it" in out0, out0[-400:])
+variant(lambda d: d["scenes"][1]["shots"][1]["stages"][0].pop("silent"), "a stage without a line runs 1.5 s at most",
+        "a 4 s stage with no line fails unless it is marked as the hook or the payoff")
+variant(lambda d: d["scenes"][1]["shots"][1]["stages"][0].update(silent="mood"), "is hook or payoff",
+        "\"silent\" is hook or payoff, nothing else")
+
+
+def all_quiet(d):
+    for sc in d["scenes"]:
+        for sh in sc["shots"]:
+            sh["stages"][0].update(text="我的双手推开院门，门轴吱呀一声，院子里的人一起抬头看向镜头", silent="payoff")
+
+
+variant(all_quiet, "keep it to 15% or less", "silent stages over 15% of the planned runtime fail, marked or not")
 
 # a prop: one picture of a hero object, attached to every shot that names it
 d = json.loads(json.dumps(film))
@@ -263,7 +282,7 @@ check("only the scene whose date changes comes in on a dissolve (the match scene
 trims = [it.get("trim") for it in items]
 check("silent heads and tails are trimmed to 0.4 s around the words",
       trims[0] is not None and abs(trims[0][0] - 1.1) < 0.05 and abs(trims[0][1] - (speech["S01"][-1][1] + 0.4)) < 0.15, str(trims[0]))
-check("a shot that opens on silent action keeps its head", trims[4] is not None and trims[4][0] == 0.0, str(trims[4]))
+check("a shot that opens on silent action marked as the hook keeps its head", trims[4] is not None and trims[4][0] == 0.0, str(trims[4]))
 check("the shot before a dissolve keeps 0.9 s after its last word", trims[4][1] > LENGTHS[4] - 1.8 + 0.85, str(trims[4]))
 expected = sum(int((t[1] - t[0]) * 30 + 0.5) / 30.0 if t else LENGTHS[k] for k, t in enumerate(trims)) - 0.5   # whole frames
 check("the cut is as long as the trimmed shots less the dissolve", abs(dur - expected) < 0.05, "%.2f vs %.2f" % (dur, expected))
@@ -376,6 +395,15 @@ at_out = gray(os.path.join(proj, "out", "E01", "S05.last.png"))
 save(os.path.join(proj, "film.json"), d)
 F.last_frame(F.Film(proj), "S05")
 at_end = gray(os.path.join(proj, "out", "E01", "S05.last.png"))
+e = json.loads(json.dumps(d))
+e["scenes"][1]["shots"][1]["stages"][0].pop("silent")
+save(os.path.join(proj, "film.json"), e)
+F.build_plan(F.Film(proj), False)
+mc = subprocess.run([sys.executable, os.path.join(TOOLS, "make_cues.py"), os.path.join(proj, "post", "E01.plan.json")], capture_output=True, text=True)
+quiet_items = load(os.path.join(proj, "post", "E01.cues.json"))["items"] if mc.returncode == 0 else []
+check("in the edit, silent action that is not marked keeps 1.5 s before the first word (marked, it is kept whole)",
+      len(quiet_items) == 9 and abs(quiet_items[4].get("trim", [0])[0] - 3.5) < 0.05, (mc.stdout + mc.stderr)[-300:] + str(quiet_items[4:5]))
+save(os.path.join(proj, "film.json"), d)
 check("the next shot chains from the frame at a cut's out-point, not the take's last frame",
       apart(at_out, gray(s05, 3.95)) < 1 and apart(at_out, at_end) > 2, str((apart(at_out, gray(s05, 3.95)), apart(at_out, at_end))))
 

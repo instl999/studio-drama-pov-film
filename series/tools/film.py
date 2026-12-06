@@ -83,6 +83,13 @@ SECONDS = {"9:16": (5, 30), "16:9": (4, 15)}   # a shot's length, by aspect (the
 INTO = ("cut", "dissolve", "match")         # how a scene comes in (16:9)
 DISSOLVE = 0.5                              # seconds
 TRIM_PAD = 0.4                              # seconds of picture kept before the first word and after the last
+# Dead air (refs-tighten round 1, film B, 2026-12-06): every shot opened on a silent stage, so a quarter of the film
+# had no line and all three blind judges gave "keep watching" to the reference. A stage with no line is held short.
+SILENT_STAGE_MAX = 1.5                      # seconds a stage with no line may run, unless marked "silent": hook / payoff
+SILENT_SHARE_MAX = 0.15                     # the share of the planned runtime that may be silent stages
+SILENT_MARKS = ("hook", "payoff")
+MIN_CHARS_PER_MIN = 132                     # spoken characters a minute of the plan (DEVELOP.md §6, the density rule)
+SPEECH = re.compile(r"“[^”]+”")
 HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指尖|手)|(?:左手|右手|双手|手掌|手指|指尖)(?!机)|我(?:伸手|抬手|用手|把手|握|攥|捏|摸|按|推|拉|接过|递|拍|扶|捧|拿|抓|翻|掀|拧|敲|拎|撕|签)")
 # a person's distance from the lens, as a shot writes it: 离镜头约八十公分, 离镜头不到一米, 离镜头约零点六米, 离镜头约半米
 NEAR = re.compile(r"离镜头[^，。；、]{0,4}?(不到|约|大约|只有|仅)?(半|[零〇一二两三四五六七八九十点\d.]+)\s*(公分|厘米|米)")
@@ -668,6 +675,48 @@ def near_faces(sh):
     return found
 
 
+def silent_stages(sh):
+    """-> [(stage number from 1, seconds, mark)] for every stage of a shot with no line spoken in it."""
+    return [(k + 1, st.get("seconds", 0), st.get("silent")) for k, st in enumerate(sh.get("stages") or [])
+            if not SPEECH.search(st.get("text", ""))]
+
+
+def dead_air(film):
+    """The plan's silence and density before any spend. -> (rc, notes): rc 1 when a shot still to be made holds a stage
+    with no line longer than SILENT_STAGE_MAX s unmarked, or when silent stages are more than SILENT_SHARE_MAX of
+    a plan that still has shots to make; a plan under MIN_CHARS_PER_MIN is a note with the seconds of silent action
+    to cut (the cure is shorter silent action, never padding)."""
+    rc, out, total, silent, chars, open_shots = 0, [], 0, 0, 0, 0
+    for _, sh, _ in film.shots():
+        made = film.shot_state(sh["id"])["status"] in ("drafted", "accepted")
+        open_shots += not made
+        total += sh["seconds"]
+        chars += sum(len(re.sub(r"\W", "", w)) for _, w in sh.get("lines", []))
+        for k, secs, mark in silent_stages(sh):
+            silent += secs
+            if mark is not None and mark not in SILENT_MARKS:
+                out.append("%s stage %d: \"silent\" is hook or payoff, not %r" % (sh["id"], k, mark))
+                rc = 1
+            elif not made and secs > SILENT_STAGE_MAX and mark not in SILENT_MARKS:
+                out.append("%s stage %d: %s s with no line; a stage without a line runs %.1f s at most (cut the action down, "
+                           "or put a line in it), unless it is the hook or the payoff and says \"silent\": \"hook\" or \"payoff\""
+                           % (sh["id"], k, secs, SILENT_STAGE_MAX))
+                rc = 1
+    if total:
+        share = silent / float(total)
+        if share > SILENT_SHARE_MAX:
+            out.append("%s%d s of %d s is stages with no line (%d%%); keep it to %d%% or less: shorten the silent action"
+                       % ("" if open_shots else "note: ", silent, total, round(100 * share), round(100 * SILENT_SHARE_MAX)))
+            rc = rc or (1 if open_shots else 0)
+        rate = chars * 60.0 / total
+        if rate < MIN_CHARS_PER_MIN:
+            need = chars * 60.0 / MIN_CHARS_PER_MIN
+            out.append("note: about %d spoken characters a minute as planned, under %d; cut about %d s of silent action "
+                       "(stages with no line) rather than pad it: the film would run about %d s"
+                       % (round(rate), MIN_CHARS_PER_MIN, round(total - need), round(need)))
+    return rc, out
+
+
 def study_checks(film):
     """The rules a 16:9 film is held to (series/REFS.md, Step 2): hands at work, payoffs on a clock, pace and length,
     and a music bed the library can supply. -> 1 when one fails."""
@@ -713,6 +762,10 @@ def study_checks(film):
                 print("%d s between the payoffs of %s and %s; there must be one at least every 20 s" % (t1 - t0, a["id"], b["id"]))
                 rc = 1
         print("payoffs at %s s" % ", ".join("%d (%s)" % (t, sh["id"]) for t, sh in payoffs))
+    quiet_rc, notes = dead_air(film)
+    for line in notes:
+        print(line)
+    rc = rc or quiet_rc
     early = sum(1 for t, _ in starts if t < 15)
     if early < 3:
         print("only %d shot(s) start in the first 15 s; the opening needs three or more (inserts are allowed)" % early)
@@ -1530,20 +1583,24 @@ def scene_into(film, shots, i):
 
 def trim_rule(film, shots, i):
     """The silent picture a 16:9 shot loses in the edit: at most TRIM_PAD s is kept before the first word and after
-    the last (more where a dissolve overlaps), unless that end of the shot is written as silent action (its first or
-    last stage has no spoken words) or the shot says "hold"."""
+    the last (more where a dissolve overlaps). An end written as silent action (its first or last stage has no spoken
+    words) keeps SILENT_STAGE_MAX s, all of it only when that stage is marked "silent": "hook" or "payoff", or the
+    shot says "hold"."""
     sc, sh, n = shots[i]
     if not film.wide or not film.subtitle_parts(sh):
         return None
     stages = sh.get("stages") or []
-    spoken = [bool(re.search(r"“[^”]+”", st["text"])) for st in stages]
+    spoken = [bool(SPEECH.search(st["text"])) for st in stages]
+    marked = [st.get("silent") in SILENT_MARKS for st in stages]
     hold = sh.get("hold", "")
-    head = hold not in ("head", "both") and (not stages or spoken[0])
-    tail = hold not in ("tail", "both") and (not stages or spoken[-1])
+    head = hold not in ("head", "both") and (not stages or spoken[0] or not marked[0])
+    tail = hold not in ("tail", "both") and (not stages or spoken[-1] or not marked[-1])
     if not (head or tail):
         return None
-    pad_in = TRIM_PAD + (DISSOLVE if scene_into(film, shots, i) == "dissolve" else 0)
-    pad_out = TRIM_PAD + (DISSOLVE if i + 1 < len(shots) and scene_into(film, shots, i + 1) == "dissolve" else 0)
+    # silent action that is not the hook or the payoff keeps at most SILENT_STAGE_MAX s before the first word
+    pad_in = (TRIM_PAD if not stages or spoken[0] else SILENT_STAGE_MAX) + (DISSOLVE if scene_into(film, shots, i) == "dissolve" else 0)
+    pad_out = (TRIM_PAD if not stages or spoken[-1] else SILENT_STAGE_MAX) + \
+        (DISSOLVE if i + 1 < len(shots) and scene_into(film, shots, i + 1) == "dissolve" else 0)
     return {"head": head, "tail": tail, "pad_head": pad_in, "pad_tail": pad_out}
 
 
