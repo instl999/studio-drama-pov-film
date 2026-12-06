@@ -531,6 +531,7 @@ rc, out = run("compose", proj)
 shutil.copy(cut, base_cut)
 shutil.copy(quiet, base_quiet)
 base_items = load(os.path.join(proj, "post", "E01.cues.json"))["items"]
+base_music = [(st["file"], st["seconds"]) for st, _ in F.music_tracks(F.Film(proj))]
 
 
 def with_insert(change=None):
@@ -561,6 +562,9 @@ check("the host keeps its trim, its lines and their subtitle times exactly; the 
       rc == 0 and len(ins_items) == len(base_items) and host and host[0].get("bar") == base_host[0].get("bar")
       and host[0].get("trim") == base_host[0].get("trim") and host[0].get("cutaway", [{}])[0].get("t") == [1.6, 3.6],
       out[-400:] + json.dumps(host, ensure_ascii=False)[:400])
+ins_music = [(st["file"], st["seconds"]) for st, _ in F.music_tracks(F.Film(proj))]
+check("the bed is the same: each stretch keeps its length and its track (an insert adds no time to a stretch)",
+      ins_music == base_music, str((base_music, ins_music)))
 check("the cut runs exactly as long as without the insert", os.path.isfile(cut) and abs(probe(cut)[2] - probe(base_cut)[2]) < 0.02,
       "%s vs %s" % (probe(cut)[2] if os.path.isfile(cut) else None, probe(base_cut)[2]))
 changed, reds = 0, 0

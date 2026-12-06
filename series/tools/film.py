@@ -501,7 +501,7 @@ def cmd_build(film, quiet=False):
             import h3
             section += "\n### %s · 发给 MiniMax H3 的提示词（英文，由上面的分镜稿写成）\n\n```text\n%s\n```\n" % (sh["id"], h3.prompt(film, sc, sh, n)[0])
         sections.append(section)
-        total += sh["seconds"]
+        total += 0 if is_insert(sh) else sh["seconds"]     # an insert plays over its host
         with open(film.path("post", "lines", sh["id"] + ".txt"), "w", encoding="utf-8") as handle:
             handle.write("\n".join(film.subtitle_parts(sh)) + "\n")
     head = ("# %s 分镜（由 film.json 生成，不要直接改这个文件）\n\n"
@@ -628,7 +628,7 @@ def cmd_check(film):
                   "opening its own shot, or drop it (series/FORMAT.md, \"The hook\")" % (sh["id"], played[take], take))
             rc = 1
         played.setdefault(take, sh["id"])
-    lengths = [sh["seconds"] for _, sh, _ in film.shots()]
+    lengths = [sh["seconds"] for _, sh, _ in film.shots() if not is_insert(sh)]
     print("shots run %d to %d s, %.1f s on average (the rule: %s)"
           % (min(lengths), max(lengths), sum(lengths) / float(len(lengths)),
              "4 to 15 s, about 6 to 9 on average" if film.wide else "5 or more, about 10 on average"))
@@ -998,6 +998,8 @@ def music_tracks(film, fetch=False):
     lib, assets = music_library()
     lengths, at = {}, 0
     for _, sh, _ in film.shots():
+        if is_insert(sh):                               # an insert plays over its host: no time of its own
+            continue
         lengths[sh["id"]] = (at, sh["seconds"])
         at += sh["seconds"]
     stretches = film.d["music"]["stretches"]
@@ -1935,6 +1937,8 @@ def cmd_preview(film):
     os.makedirs(work, exist_ok=True)
     items = []
     for sc, sh, n in film.shots():
+        if is_insert(sh):                               # the animatic shows the host's time; an insert adds none
+            continue
         place = film.d["places"][sc["place"]]
         image = film.path(place["views"][sh.get("view") or place["master"]]["image"])
         clip = os.path.join(work, sh["id"] + ".mp4")
