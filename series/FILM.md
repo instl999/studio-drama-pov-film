@@ -25,7 +25,7 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 | `floor` | `3000`: the length floor, a hard rule of the series. (a) a shot's whole prompt, meaning the place block plus the shot's own layer, is at least 3,000 Chinese characters; (b) the shot's own layer (`setup`, `track`, `stages`, `ending`) is at least 2,000 of them, so a long place block cannot carry a thin shot; (c) a place whose image is still to be made has at least 3,000 in `block` plus `detail`. On the H3 engine (a) is 8,000 and (b) is 5,334. `film.py check` counts all three. |
 | `titles` | `{"premise_seconds": 3, "date_seconds": 3}` in a 16:9 film, `{"premise_seconds": 7, "date_seconds": 4}` in a vertical one; locked |
 | `end_card` | `null`, the default on both engines: the film ends on the last frame of its last shot, with no black tail. `{"seconds": 2, "text": "假如……系列"}` adds a black card after it, only when the owner asks for one |
-| `styles` | Named style sentences. `asset` is the one for people and place images; a scene names one of the others |
+| `styles` | Named style sentences. `asset` is the one for people and place images (intake writes `film.ASSET_LOOK`; `check` fails an empty one while an image is still to be made); a scene names one of the others |
 | `hands` | My hands and cuffs by era, e.g. `{"2001": "三十岁男性的双手……"}`. A scene names one |
 | `lead_voice` | The description of my voice, reused word for word |
 | `lead_voice_sample` | A recording of my voice, attached on the 720p route when I speak. Optional |
@@ -47,7 +47,7 @@ One file per film, at `PROJECT/film.json`. `series/tools/film.py` reads it and g
 }
 ```
 
-`images` maps a look to its file; a picture still to be made is always named `cast/<name>.<look>.png` (the generator saves it under that name), and a place view `cast/<place>.<view>.png`. `body`, `voice` and `variants` are only needed while an image is still to be made: `film.py build` writes `cast/<name>.md` from them, `film.py images --run` generates what is missing. I ("我") am not a person here: I have no face, only `hands`.
+`images` maps a look to its file, and always has a `默认` look, the base the other looks are drawn from; a picture still to be made is always named `cast/<name>.<look>.png` (the generator saves it under that name), and a place view `cast/<place>.<view>.png`. `body`, `voice` and `variants` are only needed while an image is still to be made: `film.py build` writes `cast/<name>.md` from them, `film.py images --run` generates what is missing. I ("我") am not a person here: I have no face, only `hands`.
 
 ## places
 

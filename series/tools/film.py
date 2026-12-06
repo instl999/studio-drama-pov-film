@@ -100,6 +100,8 @@ LEAD = "我"
 # the series' default look for a 16:9 film (series/REFS.md, change 5); an era or a hard moment changes it in "styles"
 WARM_LOOK = ("写实真人电影质感，暖调电影级调色，低角度的暖色阳光或真实光源，逆光勾出人物和物件的轮廓，偶有自然的镜头光晕；"
              "画面干净、细节清晰、景深真实，自然略广的镜头视角；冷色只在难熬的时刻短暂出现。")
+# the style sentence of the people and place reference images (styles.asset): a clean, neutral reference look
+ASSET_LOOK = "真人实拍的写实照片质感，当代电影级画质，柔和的自然光，色调略暖，肤色自然，皮肤和布料的细节清晰"
 NOISE = ("哼", "哈", "嗯", "啊", "呵", "唉", "哦", "嘿")
 MEDIA = "整张画面是真人实拍的写实照片质感。"
 
@@ -278,9 +280,17 @@ class Film:
         for key in ("premise", "notice", "styles") + (("hands",) if self.camera == "first" else ()):
             if not d.get(key):
                 out.append("film.json: \"%s\" is empty" % key)
+        to_draw = [a for a, p in d["people"].items() if any(not os.path.isfile(self.path(x)) for x in p.get("images", {}).values())]
+        to_draw += [a for a, p in d["places"].items() if any(not os.path.isfile(self.path(v.get("image", ""))) for v in p.get("views", {}).values())]
+        if to_draw and not (d.get("styles") or {}).get("asset", "").strip():
+            out.append("film.json: styles.asset is empty, but %s still need reference images: it is the style sentence of every people and place image "
+                       "(intake writes film.ASSET_LOOK)" % "、".join(to_draw))
         for alias, person in d["people"].items():
             if not person.get("images"):
                 out.append("person %s: no \"images\" (for example {\"默认\": \"cast/%s.默认.png\"})" % (alias, alias))
+            elif "默认" not in person["images"]:
+                out.append("person %s: \"images\" needs a \"默认\" look, the base the other looks are drawn from (looks now: %s)"
+                           % (alias, "、".join(person["images"])))
             for look, path in person.get("images", {}).items():
                 if not os.path.isfile(self.path(path)):
                     if path != "cast/%s.%s.png" % (alias, look):
@@ -1703,7 +1713,7 @@ def cmd_intake(script_path, project, like=None, camera=None):
     seconds = develop.estimate(total_chars, len(scenes), len(re.findall(r"(?m)^\s*[△▲]", text)))
     film = {"title": "", "episode": meta.get("episode", "E01"), "premise": meta.get("premise", []), "notice": "AI 生成 · 虚构剧情", "script_head": head,
             "source": os.path.relpath(kept, project), "aspect": "16:9", "finish": NEW_FINISH, "budget": None, "reroll_rate": 0.3, "floor": 3000,
-            "titles": dict(TITLES["16:9"]), "end_card": None, "styles": {"warm": WARM_LOOK, "cold": "", "asset": ""},
+            "titles": dict(TITLES["16:9"]), "end_card": None, "styles": {"warm": WARM_LOOK, "cold": "", "asset": ASSET_LOOK},
             "music": {"stretches": [{"from": "S01", "mood": ""}]},
             "hands": {}, "lead_voice": "", "props": {}, "people": {}, "places": {}, "line_exceptions": [], "scenes": scenes}
     if camera:

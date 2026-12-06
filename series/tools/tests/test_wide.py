@@ -150,6 +150,10 @@ variant(lambda d: d["scenes"][3]["shots"][1].update(seconds=16, stages=[{"second
 variant(lambda d: d["scenes"].pop(), "a 16:9 film runs 60 to 110 s", "a film under 60 s fails")
 variant(lambda d: d["music"]["stretches"][1].update(mood="nosuchmood"), "no track has the mood", "a mood the library lacks fails")
 variant(lambda d: d.update(titles={"premise_seconds": 7, "date_seconds": 4}), "locked for the series", "the 16:9 title timings are locked")
+variant(lambda d: (d["styles"].update(asset=""), d["people"].update({"老王": {"images": {"默认": "cast/老王.默认.png"}, "body": "五十岁男性。"}})),
+        "styles.asset is empty", "an empty image style fails while a reference image is still to be made")
+variant(lambda d: d["people"].update({"老王": {"images": {"2026": "cast/老王.2026.png"}, "body": "五十岁男性。"}}),
+        "needs a \"默认\" look", "a person without a 默认 look is named, not a crash")
 save(os.path.join(proj, "film.json"), film)
 
 # ---------------------------------------------------------------- 2. the 720p_up finish
@@ -246,6 +250,8 @@ made = load(os.path.join(fresh, "film.json")) if os.path.isfile(os.path.join(fre
 check("intake writes a new film as 16:9, 720p_up, the 16:9 timings, the warm look and a music skeleton",
       made.get("aspect") == "16:9" and made.get("finish") == "720p_up" and made.get("titles") == {"premise_seconds": 3, "date_seconds": 3}
       and made.get("styles", {}).get("warm") == F.WARM_LOOK and "stretches" in made.get("music", {}), out)
+check("intake writes the reference-image style (styles.asset), so a fresh film does not depend on filling it by hand",
+      made.get("styles", {}).get("asset") == F.ASSET_LOOK and F.ASSET_LOOK)
 
 shutil.rmtree(work, ignore_errors=True)
 print("\n" + ("all steps hold" if not failures else "%d step(s) failed: %s" % (len(failures), "; ".join(failures))))
