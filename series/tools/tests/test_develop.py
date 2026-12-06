@@ -56,6 +56,12 @@ try:
     rc, out = run("script-check", bad)
     check("script-check catches a missing header, place, cast, a seen face, an inner voice and an unlisted speaker",
           rc != 0 and all(k in out for k in ("片头", "集", "地点", "出场", "never seen", "no voiceover", "not on the 出场")), out)
+    palm = os.path.join(work, "palm.txt")
+    with open(palm, "w", encoding="utf-8") as handle:
+        handle.write("片头：假如你 / 回到那天：\n集：E01\n\n画面一：（那天）\n地点：院子，日\n出场：老王\n△ 主人公的手心里托着一块碎玉。\n△ 老王心里一沉。\n老王：你来了。\n")
+    rc, out = run("script-check", palm)
+    check("a thing held in the palm (手心里) is not taken for a thought; 心里 still is",
+          out.count("describes a thought") == 1 and "老王心里一沉" in out, out)
     t = os.path.join(work, "t")
     rc, out = run("develop", t, "假如你16岁在工地搬砖", "--test", "refs-tighten blind test, film A")
     brief = open(os.path.join(t, "story", "brief.md"), encoding="utf-8").read() if rc == 0 else ""

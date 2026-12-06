@@ -204,7 +204,7 @@ def check_script(path, quiet=False, camera="first"):
             for word in CLICHES:
                 if word in raw:
                     warnings.append("%s: stock phrase 「%s」; write the concrete action instead" % (where, word))
-            if re.match(r"\s*[△▲]", raw) and re.search(r"(?:心里|内心|觉得|想到|意识到|感到)", raw):
+            if re.match(r"\s*[△▲]", raw) and re.search(r"(?:(?<!手)(?<!掌)心里|内心|觉得|想到|意识到|感到)", raw):
                 warnings.append("%s: an action line describes a thought; only what can be seen or heard can be shot: %s" % (where, raw.strip()[:40]))
         for line in sc.get("narration", []):
             if not line.endswith(".."):
