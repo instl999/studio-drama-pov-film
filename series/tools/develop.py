@@ -32,7 +32,10 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TOOLS)
 import intake  # noqa: E402
 
-PRICE_720P, PRICE_UPSCALE, PRICE_IMAGE, REROLL = 20, 1, 4, 0.3
+PRICE_720P, PRICE_UPSCALE, PRICE_IMAGE = 20, 1, 4
+# Re-takes as measured, not hoped: the 2026-12 study's 16:9 films spent 3,409 credits on 96 s (film A) and 2,682 on 88 s
+# (film B), 35.5 and 30.5 a planned second against 27 at 30% re-takes, so about 60% of the seconds were made twice.
+REROLL = 0.6
 OPTIONS = [(1, 60), (1, 90), (1, 110), (3, 60), (3, 90), (5, 60), (10, 60)]   # an episode runs 60 to 110 s (FORMAT.md 1a)
 CLICHES = ("眼底闪过一丝", "嘴角勾起一抹", "一字一顿", "目光微动", "这一次，换我", "空气仿佛凝固", "时间仿佛静止", "五味杂陈",
            "千言万语化作", "意味深长地", "不知为何", "莫名的情绪", "声音很轻", "眼神复杂")
@@ -116,7 +119,7 @@ BRIEF = """# 立项单
 
 - <<片主没说、我按推荐项或最朴素的理解定下的，每条一行>>
 
-## 5. 大概花多少（720p 出片、通过的镜头超分到 1080p，含 30% 重拍，另加角色和场景图）
+## 5. 大概花多少（720p 出片、通过的镜头超分到 1080p，含 60% 重拍（两部试片实测），另加角色和场景图）
 
 | 集数 × 单集 | 成片总长 | 大约积分 |
 |---|---|---|
@@ -384,8 +387,8 @@ def status(series):
         print("           E%02d-E%02d not written yet: they come after the owner's yes to the outline and E01 (Stop 0)" % (len(scripts) + 1, n_eps))
     if n_eps and want:
         secs = n_eps * (want[0] + want[1]) / 2.0
-        print("cost       the whole series, %d s at 720p with 30%% re-takes, reference images included: about %d credits (episode 1 alone: about %d)"
-              % (secs, price(secs), price(secs / n_eps)))
+        print("cost       the whole series, %d s at 720p with %d%% re-takes (measured), reference images included: about %d credits (episode 1 alone: about %d)"
+              % (secs, REROLL * 100, price(secs), price(secs / n_eps)))
     path = os.path.join(story, "approved.json")
     if os.path.isfile(path):
         record = json.load(open(path, encoding="utf-8"))

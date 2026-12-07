@@ -40,6 +40,7 @@ TIME = re.compile(r"\d+|[零一二三四五六七八九十两半]+(?:年|月|日
                                                              # a caption that names a time; "*..." is flower text
 SERIES_MIN, SERIES_ASK = 60, 75                               # this series' shortest film, and the length to ask for
 MIN_CHARS_PER_MIN = 132     # film.py's density floor: at fewer spoken characters a minute, check says cut silent action
+OUTSIDE = re.compile(r"镜头|前景|后景|画面[左右上下中]|侧身|背对|越过[^，。；]{0,6}肩")   # where a body sits in the frame
 LEAD_ROLE = re.compile(r"^\s*主角|主角\s*$")                    # a role "主角：…" or "打工人主角": the story's lead
 NAME_MAX = 6                                                 # intake reads a speaker label of 6 characters or fewer
 CN = "零一二三四五六七八九"
@@ -181,6 +182,16 @@ def convert(d):
                       % (spoken, SERIES_MIN, MIN_CHARS_PER_MIN, SERIES_ASK))
     if not pov:
         report.append("no first-person character in bible.characters: the script is written third person")
+    else:                           # the story agent stages its lead from outside; this series sees through their eyes
+        names = [n for n in (re.split(r"[（(【\[]", flat(ch.get("name", "")))[0].strip()
+                             for ch in bible.get("characters", []) if ch.get("id") in pov) if n and n != "我"]
+        outside = [flat(sh.get("visual_action")) for sh in d.get("shots", []) if any(
+            n in flat(sh.get("visual_action")) for n in names) and OUTSIDE.search(flat(sh.get("visual_action")))]
+        if outside:
+            report.append("THIRD PERSON: %d of %d action lines film %s from outside (e.g. 「%s」); this series sees through "
+                          "their eyes, so restage each as what 主人公 sees and does (the lines stay as written), or give "
+                          "intake --camera third" % (len(outside), sum(1 for sh in d.get("shots", []) if flat(sh.get("visual_action"))),
+                                                     "、".join(names), outside[0][:40]))
     return "\n".join(out).rstrip("\n") + "\n", notes + report, expected
 
 

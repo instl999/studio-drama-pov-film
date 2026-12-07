@@ -296,6 +296,10 @@ class Film:
                 secs = sh.get("seconds")
                 if not isinstance(secs, int) or not low <= secs <= high:
                     out.append("%s: seconds must be a whole number from %d to %d%s" % (sid, low, high, " (the owner's floor is 5)" if low == 5 else ""))
+                relay = sh.get("heard_through")
+                if "heard_through" in sh and not (isinstance(relay, dict) and relay and all(
+                        isinstance(k, str) and k.strip() and isinstance(v, str) and v.strip() for k, v in relay.items())):
+                    out.append("%s: \"heard_through\" is {\"<the line>\": \"<what carries it, e.g. 主管贴在耳边的手机>\"}" % sid)
                 if "climax" in sh and not (isinstance(sh["climax"], str) and sh["climax"].strip()):
                     out.append("%s: \"climax\" is one line saying the beat the story turns on" % sid)
                 for key in ("payoff", "hands_none"):
@@ -537,15 +541,29 @@ def skill_blocks(aspect="9:16"):
     return char_fixed, place_fixed
 
 
+def put_prompt(path, text):
+    """Write a cast/ prompt file when it is missing or says something else than film.json now does: the file is
+    made from film.json, so a description changed after `check` first wrote it reaches the image (film C's cold run
+    deleted its prompts by hand to get there). -> 1 when written."""
+    if os.path.isfile(path) and open(path, encoding="utf-8").read() == text:
+        return 0
+    if os.path.isfile(path):
+        print("rewrote cast/%s: its description in film.json changed" % os.path.basename(path))
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return 1
+
+
 def write_image_prompts(film):
-    """cast/<name>.md for people and places that have no prompt file yet. A place's first image is
-    the view from where I stand (in the film's aspect); its other views are derived from that one."""
+    """cast/<name>.md for every person, prop and place with an image still to be made, rewritten whenever its
+    description changes (put_prompt). A place's first image is the view from where I stand (in the film's aspect);
+    its other views are derived from that one."""
     d, made = film.d, 0
     os.makedirs(film.path("cast"), exist_ok=True)
     char_fixed = vert_fixed = None
     for alias, person in d["people"].items():
         path = film.path("cast", alias + ".md")
-        if os.path.exists(path) or "body" not in person or all(os.path.isfile(film.path(p)) for p in person.get("images", {}).values()):
+        if "body" not in person or all(os.path.isfile(film.path(p)) for p in person.get("images", {}).values()):
             continue
         if char_fixed is None:
             char_fixed, vert_fixed = skill_blocks(film.aspect)
@@ -554,19 +572,17 @@ def write_image_prompts(film):
         for look, change in person.get("variants", {}).items():
             text += ("\n## %s\n\n%s\n\n{{%s}}是同一角色的基础形象，本图仍是同一个人。保留五官的辨识特征与身份标记；只把以下部分换成当前形象：%s"
                      "上文没有提到的部分与基础形象一致。\n\n%s" % (look, d["styles"]["asset"], alias, change, char_fixed))
-        open(path, "w", encoding="utf-8").write(text)
-        made += 1
+        made += put_prompt(path, text)
     for alias, prop in (d.get("props") or {}).items():
         path = film.path("cast", alias + ".md")
-        if os.path.exists(path) or not prop.get("body") or os.path.isfile(film.path(prop.get("image", ""))):
+        if not prop.get("body") or os.path.isfile(film.path(prop.get("image", ""))):
             continue
         text = "# %s\n\n## 设定\n\n- 道具白描：%s\n\n## 道具\n\n%s\n\n%s%s\n\n%s" % (
             alias, prop["body"], d["styles"]["asset"], prop["body"], MEDIA, PROP_FIXED)
-        open(path, "w", encoding="utf-8").write(text)
-        made += 1
+        made += put_prompt(path, text)
     for alias, place in d["places"].items():
         path = film.path("cast", alias + ".md")
-        if os.path.exists(path) or "block" not in place or all(os.path.isfile(film.path(v["image"])) for v in place.get("views", {}).values()):
+        if "block" not in place or all(os.path.isfile(film.path(v["image"])) for v in place.get("views", {}).values()):
             continue                                    # a prompt file is only needed for an image still to be made
         if vert_fixed is None:
             char_fixed, vert_fixed = skill_blocks(film.aspect)
@@ -580,8 +596,7 @@ def write_image_prompts(film):
             block = vert_fixed.replace("【视角与构图】\n", "【视角与构图】\n- " + spec["vantage"] + "\n") if spec.get("vantage") else vert_fixed
             lead_in = "" if view == master else ("{{%s}}是同一空间的母版画面：材质、光源方向、色调、年代与陈设保持一致，不新增母版里不存在的大件陈设。\n\n" % alias)
             text += "\n## %s\n\n%s\n\n%s%s\n\n%s" % (view, style, lead_in, body, block)
-        open(path, "w", encoding="utf-8").write(text)
-        made += 1
+        made += put_prompt(path, text)
     return made
 
 
@@ -591,6 +606,7 @@ def cmd_check(film):
     for line in bad:
         print("film.json: " + line)
     if bad:
+        print("check: %d failed" % len(bad))
         return 1
     cmd_build(film, quiet=True)
     floor = film.floor()
@@ -601,21 +617,27 @@ def cmd_check(film):
     to_make = [path for _, _, _, path, _ in missing_images(film)]
     if to_make:                                         # planned images are not there before `images --run`
         args += ["--pending", ",".join(to_make)]
-    rc = subprocess.run(args).returncode
+    done = subprocess.run(args, capture_output=True, text=True)
+    table = done.stdout
+    m = re.search(r"; (\d+) failed\s*$", table, re.M)
+    stops = int(m.group(1)) if m else (1 if done.returncode else 0)   # what the shot table counted, then every other stop
+    sys.stdout.write(re.sub(r"; (\d+) failed(\s*)$", r"; \1 failed in the shot table\2", table, flags=re.M))
+    sys.stdout.flush()
+    sys.stderr.write(done.stderr)
     if film.engine == "h3":                             # the 8,000 rule counts the Chinese layer and the H3 prompt together
         import h3
-        rc = h3.gate(film) or rc
+        stops += bool(h3.gate(film))
     for sc, sh, _ in film.shots():                      # the shared place block must not carry the shot
         if "raw" not in sh:
             own = gate.count("".join(sh.get("setup", []) + [sh.get("track", ""), sh.get("ending", "")] + [st["text"] for st in sh["stages"]]))
             if own < floor * 2 // 3:
                 print("%s: only %d characters are about this shot itself (want %d or more beyond the place block)" % (sh["id"], own, floor * 2 // 3))
-                rc = 1
+                stops += 1
     for alias, place in film.d["places"].items():       # a place still to be drawn needs its full description
         if any(not os.path.isfile(film.path(v["image"])) for v in place.get("views", {}).values()):
             own, need = gate.count("".join(place.get("block", []) + place.get("detail", []))), film.d.get("place_floor", 3000)
             print("place %-14s %6d  %s" % (alias, own, "pass" if own >= need else "under the floor of %d (block + detail)" % need))
-            rc = rc or (0 if own >= need else 1)
+            stops += own < need
     import tests.text_lock as text_lock                 # the series' text layers are locked
     drift, lock = text_lock.differences()
     for line in drift:
@@ -625,23 +647,26 @@ def cmd_check(film):
     if any(titles.get(k, v) != v for k, v in want.items()):
         print("film.json: \"titles\" must stay %s: the title and date-line timings are locked for the series (series/text-styles.json)" % want)
         drift.append("titles")
-    rc = rc or (1 if drift else 0)
+    stops += len(drift)
     played = {}                                         # a cold open never replays: one take, one place in the cut
     for _, sh, _ in film.shots():
         take = sh.get("take", sh["id"])
         if take in played:
             print("%s plays the same footage as %s (%s.mp4): a cold open uses footage that does not come back later; give the "
                   "opening its own shot, or drop it (series/FORMAT.md, \"The hook\")" % (sh["id"], played[take], take))
-            rc = 1
+            stops += 1
         played.setdefault(take, sh["id"])
     lengths = [sh["seconds"] for _, sh, _ in film.shots() if not is_insert(sh)]
     print("shots run %d to %d s, %.1f s on average (the rule: %s)"
           % (min(lengths), max(lengths), sum(lengths) / float(len(lengths)),
              "4 to 15 s, about 6 to 9 on average" if film.wide else "5 or more, about 10 on average"))
     if film.study_rules():
-        rc = study_checks(film) or rc
+        stops += bool(study_checks(film))
     open_shots = [sh["id"] for _, sh, _ in film.shots() if film.shot_state(sh["id"])["status"] not in ("drafted", "accepted")]
-    rc = sound_report(film, binding=not open_shots) or rc
+    stops += bool(sound_report(film, binding=not open_shots))
+    for fault in relay_faults(film):
+        print(fault)
+        stops += 1
     if legacy:
         print("note: %d older shot(s) of this finished film are exempt from the length floor (written before it existed)" % len(legacy))
     if to_make:
@@ -650,7 +675,7 @@ def cmd_check(film):
         for where, text, figure in unsourced_figures(film):
             print("%s: the figure 「%s」 is shown on screen (%s) but has no source in \"facts\"; add \"facts\": {\"%s\": \"<where it comes from>\"}"
                   % (where, figure, text, figure))
-            rc = 1
+            stops += 1
     src = film.d.get("source")
     if src and os.path.isfile(film.path(src)):
         script = "".join(ch for ch in open(film.path(src), encoding="utf-8").read() if ch.isalnum())
@@ -659,8 +684,12 @@ def cmd_check(film):
             for part in film.subtitle_parts(sh):
                 if "".join(ch for ch in part if ch.isalnum()) not in script and part not in allowed:
                     print("%s: line not in the script and not listed in line_exceptions: %s" % (sh["id"], part))
-                    rc = 1
-        rc = script_lines_kept(film, open(film.path(src), encoding="utf-8").read()) or rc
+                    stops += 1
+        stops += bool(script_lines_kept(film, open(film.path(src), encoding="utf-8").read()))
+    # The one verdict: every stop above is counted, and the exit code says the same (film C: check printed nine
+    # own-layer stops and exited 1 under a table that said "0 failed").
+    print("check: %d failed" % stops)
+    rc = 1 if stops else 0
     return rc
 
 
@@ -914,6 +943,52 @@ def dead_air(film):
                        "(stages with no line) rather than pad it: the film would run about %d s"
                        % (round(rate), MIN_CHARS_PER_MIN, round(total - need), round(need)))
     return rc, out
+
+
+# A line heard twice: said live and carried by a phone or a speaker in the room (film C, S08: my 「到了。一号桌，正倒酒呢。」
+# in the room and in 主管's phone). The video model gives a voice to a mouth it can see, so whoever is on screen mouths
+# it; the line comes from off screen, and the stage says the listener's lips stay closed.
+CARRIERS = r"手机|电话|听筒|对讲机|喇叭|扬声器|广播|音箱"
+RELAYED = re.compile(r"(?:%s)[^。；“”]{0,12}?(?:传出|传来|响起|也传|里也|中也)" % CARRIERS)
+LIPS_SHUT = re.compile(r"嘴(?:唇|巴)?[^，。；“”]{0,6}?(?:闭着|闭上|闭紧|合着|抿着|不动)|不张嘴|没有张嘴|不动嘴")
+
+
+def relay_faults(film):
+    """-> [fault] for shots not yet made: a stage that carries a line through a phone or speaker without saying so in
+    "heard_through", and a declared one whose speaker is on screen or whose stage leaves the listener's lips free."""
+    out = []
+    for _, sh, _ in film.shots():
+        if "raw" in sh or film.shot_state(sh["id"])["status"] in ("drafted", "accepted"):
+            continue
+        relay = sh.get("heard_through") or {}
+        parts = [(who, part) for who, ps in sh.get("lines", []) for part in ([ps] if isinstance(ps, str) else ps)]
+        alnum = lambda t: "".join(ch for ch in t if ch.isalnum())
+        heard = [(k, alnum("".join(re.findall(r"“([^”]+)”", st["text"])))) for k, st in enumerate(sh.get("stages", []), 1)]
+        if not relay:
+            for k, st in enumerate(sh.get("stages", []), 1):
+                if heard[k - 1][1] and RELAYED.search(st["text"]):
+                    out.append("%s stage %d: a line is heard through a phone or speaker as well as live; name it in "
+                               "\"heard_through\" ({\"<the line>\": \"<what carries it>\"}), so it comes from off screen "
+                               "and nobody on screen mouths it (series/FORMAT.md, \"A line heard twice\")" % (sh["id"], k))
+        for line, carrier in relay.items():
+            mine = [(who, part) for who, part in parts if alnum(part) and alnum(part) in alnum(line)]
+            if not mine:
+                out.append("%s: \"heard_through\" names 「%s」, which is not one of this shot's lines" % (sh["id"], line))
+                continue
+            who = mine[0][0]
+            if not (film.camera == "first" and who == LEAD) and who in (sh.get("people") or {}):
+                out.append("%s: 「%s」 is heard through %s, so %s says it off screen; take them out of this shot's "
+                           "\"people\", or let the line be heard once" % (sh["id"], line, carrier, who))
+            stages = [k for k, said in heard if said and any(alnum(part) in said for _, part in mine)]
+            if not stages:
+                out.append("%s: 「%s」 (heard_through) is in no stage's quoted words" % (sh["id"], line))
+            for k in stages:
+                text = sh["stages"][k - 1]["text"]
+                if not LIPS_SHUT.search(text):
+                    out.append("%s stage %d: 「%s」 is also heard through %s; say that whoever is on screen keeps their lips "
+                               "closed and still for the whole line (嘴唇一直闭着不动), or the model has them mouth it"
+                               % (sh["id"], k, line, carrier))
+    return out
 
 
 def study_checks(film):
@@ -1707,7 +1782,9 @@ def look_items(film, sc, sh, carriers=()):
                % (sid, "；".join(sleeve))] if sleeve else []) + (
               ["能带字的东西（%s；看原尺寸 %s.full.jpg，不要只看小图）：上面没有能读出的字、数字或乱码"
                % ("、".join(carriers), sid)] if carriers else []) + [
-              "画面里没有可读的文字、数字和真实品牌的标志", "说话的是该说话的人，嘴在动",
+              "画面里没有可读的文字、数字和真实品牌的标志", "说话的是该说话的人，嘴在动"] + [
+              "「%s」从画外说、又从%s里传出来：这一句里画面上没有任何人的嘴在动，听的人嘴唇一直闭着" % (line, carrier)
+              for line, carrier in (sh.get("heard_through") or {}).items()] + [
               "人物的长相、衣服和参考图一致", "场所和同一场的其他镜头一致", "最后一帧停在这一段写的结尾状态"]
     return always
 
@@ -1740,6 +1817,7 @@ def qc_shot(film, sc, sh):
         m = re.search(r"(\d+) 行对上，(\d+) 行没对上，(\d+) 段多出来的语音", out)
         digits = str.maketrans("0123456789", "零一二三四五六七八九")      # the recogniser writes numbers out
         said = "".join(c for c in "".join(parts) if c.isalnum()).translate(digits)
+        # speech that repeats a line (a line heard twice, live and through a phone: "heard_through") is not extra
         extras = [e for e in re.findall(r"多出来的语音 \[[^\]]*\] (.+?)（", out)
                   if not all(ch in NOISE for ch in e) and "".join(c for c in e if c.isalnum()).translate(digits) not in said]
         if not m:
@@ -2265,7 +2343,7 @@ def cmd_intake(script_path, project, like=None, camera=None):
     total_chars = sum(len(re.sub(r"\W", "", said)) for sc in scenes for _, said in sc["lines"])
     seconds = develop.estimate(total_chars, len(scenes), len(re.findall(r"(?m)^\s*[△▲]", text)))
     film = {"title": "", "episode": meta.get("episode", "E01"), "premise": meta.get("premise", []), "notice": "AI 生成 · 虚构剧情", "script_head": head,
-            "source": os.path.relpath(kept, project), "aspect": "16:9", "finish": NEW_FINISH, "budget": None, "reroll_rate": 0.3, "floor": 3000,
+            "source": os.path.relpath(kept, project), "aspect": "16:9", "finish": NEW_FINISH, "budget": None, "reroll_rate": develop.REROLL, "floor": 3000,
             "titles": dict(TITLES["16:9"]), "end_card": None, "styles": {"warm": WARM_LOOK, "cold": "", "asset": ASSET_LOOK},
             "music": {"stretches": [{"from": "S01", "mood": ""}]},
             "hands": {}, "lead_voice": "", "props": {}, "people": {}, "places": {}, "line_exceptions": [], "scenes": scenes}
@@ -2307,12 +2385,12 @@ def cmd_intake(script_path, project, like=None, camera=None):
     proposed = ["- %s　%s" % (sc["title"], n) for sc in found for n in sc.get("narration", [])]
     sheet += (proposed or ["- （拟好后填）"]) + ["",
              "## 7. 成片规格和积分上限", "| 规格 | 做法 | 大约积分 |", "|---|---|---|",
-             "| 720p+超分（默认） | 按 720p 生成，看过通过的镜头再用即梦快速超分到 1080p | %d |" % round(PRICE["720p"] * seconds * 1.3 + PRICE["upscale"] * seconds),
-             "| 720p | 直接按 720p 生成，合成时放大到 1080 | %d |" % round(PRICE["720p"] * seconds * 1.3),
-             "| 480p | 样片直接合成，放大到 1080 | %d |" % round(PRICE["draft"] * seconds * 1.3),
-             "| 1080p | 先出样片，通过后逐条导出 | %d |" % round(PRICE["draft"] * seconds * 1.3 + PRICE["1080p"] * seconds),
-             "| 480p+超分 | 先出 480p 样片，看过通过的镜头再用即梦快速超分到 1080p | %d |" % round(PRICE["draft"] * seconds * 1.3 + PRICE["upscale"] * seconds), "",
-             "按 30% 重做估的。不说就按 720p+超分；给一个积分上限，到上限就停下来问。", "",
+             "| 720p+超分（默认） | 按 720p 生成，看过通过的镜头再用即梦快速超分到 1080p | %d |" % round(PRICE["720p"] * seconds * (1 + develop.REROLL) + PRICE["upscale"] * seconds),
+             "| 720p | 直接按 720p 生成，合成时放大到 1080 | %d |" % round(PRICE["720p"] * seconds * (1 + develop.REROLL)),
+             "| 480p | 样片直接合成，放大到 1080 | %d |" % round(PRICE["draft"] * seconds * (1 + develop.REROLL)),
+             "| 1080p | 先出样片，通过后逐条导出 | %d |" % round(PRICE["draft"] * seconds * (1 + develop.REROLL) + PRICE["1080p"] * seconds),
+             "| 480p+超分 | 先出 480p 样片，看过通过的镜头再用即梦快速超分到 1080p | %d |" % round(PRICE["draft"] * seconds * (1 + develop.REROLL) + PRICE["upscale"] * seconds), "",
+             "按 %d%% 重做估的（2026-12 两部 16:9 试片实测的重拍比例）。不说就按 720p+超分；给一个积分上限，到上限就停下来问。" % round(develop.REROLL * 100), "",
              "## 8. 画幅和音乐", "默认横屏 16:9，配乐从你的音乐库按情绪挑（每段的情绪写在 film.json 的 music 里）；不要配乐就写 \"music\": false。"
              "每次合成都另出一版没有配乐的（.nomusic.mp4）。竖屏 9:16 也能做，说一声。", "",
              "## 我要先看一眼的句子", "下面这些是脚本里没用冒号写明、或者没写清谁说的；我读稿后定，不用你管，除非我在上面问到。"]

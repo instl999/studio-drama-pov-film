@@ -62,7 +62,7 @@ TEMPLATE = {
     "titles": {"premise_seconds": 3, "date_seconds": 3},
     "end_card": None,
     "floor": 3000,
-    "reroll_rate": 0.3,
+    "reroll_rate": 0.6,                                  # measured on the 2026-12 study films (develop.REROLL)
     "grade": "film",
     "lead_voice": "",
     "continuing": False,
@@ -378,7 +378,7 @@ def cmd_summary(folder):
         body.append("")
         body.append("完整分镜：%s/shots/%s.md" % (ep, ep))
     cap = s.get("budget")
-    out += ["", "合计约 %d 积分（按上面的规格，含 30%% 重拍和新做的图），整批上限 %s。" % (total, cap if cap is not None else "还没定")]
+    out += ["", "合计约 %d 积分（按上面的规格，含 %d%% 重拍和新做的图），整批上限 %s。" % (total, round(s.get("reroll_rate", 0.3) * 100), cap if cap is not None else "还没定")]
     if cap is not None and total > cap:
         out.append("**超过上限了**：要么提高上限，要么先拍一部分。")
     out += body

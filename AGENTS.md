@@ -66,7 +66,7 @@ It prints one line per requirement and how to fix what is missing. What it check
 Then prove the clone works, without spending anything:
 
 ```bash
-python3 series/tools/film.py check  examples/nvidia-2001     # must end with "0 failed"
+python3 series/tools/film.py check  examples/nvidia-2001     # must end with "check: 0 failed"
 python3 series/tools/film.py status examples/nvidia-2001
 python3 series/tools/tests/rehearse_h3.py                    # must end with "all steps hold"
 python3 series/tools/tests/test_develop.py                   # must end with "all steps hold"
@@ -177,7 +177,7 @@ Work in this order. `series/FILM.md` defines every key; `series/topic-template/f
 4. **People**: for each speaking person, `body` (face, hair, one garment that never changes), `voice` (20 characters or fewer), `variants` for a later era, and `images` naming the picture to be made for each look, always as `cast/<名字>.<造型>.png` (the first look is called `默认`). Background people are not listed; they are described inside shots.
 5. **Places**: for each, a `block` of three paragraphs starting `空间：`, `光：`, `背景里的人：` (the room in every direction from where the protagonist stands; where the light comes from; who else is there and what each is doing), a `sound` line, and one `view` with a `vantage` (where his eyes are and what they face) and an `image` named `cast/<场景名>.<视角名>.png`. `block` is exactly those three paragraphs and nothing about a particular shot, because it is repeated word for word in every shot set there; everything else you know about the place (objects on the desks, the season, wear) goes in `detail`, which is used only for the place's image. `block` plus `detail` must reach 3,000 characters.
 6. **Scenes**: one per scene of the script, in order, each with its place, style, era of hands, date line, `when` and `tone`.
-7. **Shots**: split each scene into 1 to 4 shots.
+7. **Shots**: split each scene into shots. In a vertical film that is 1 to 4. In 16:9 it is as many as the shot lengths need (4 to 15 s each, 6 to 9 on average): a 76 s scene is about 10 shots.
    - Length: about one second per four spoken characters, plus the moves. Whole seconds, 5 to 30 (5 to 15 on H3). Aim for an average near 10. **In 16:9: 4 to 15, an average of 6 to 9, three or more shots starting in the first 15 s, 60 to 110 s in all.**
    - **16:9: mark the payoffs.** `"payoff": "<what turns>"` on each shot where something visibly turns; the first by 15 s, then at least every 20 s. Stage them with the vocabulary of FORMAT.md 1a (rows of backs, a crowd parting, cameras on the lens, backlit masses).
    - **16:9: hands at work.** In every shot my hands do something in a stage (take, give, press, sign, a handshake, being touched); each scene has one physical interaction with a person. `check` names any that has none.
@@ -199,7 +199,7 @@ python3 series/tools/film.py check  $P
 python3 series/tools/film.py budget $P
 ```
 
-`check` must end with `0 failed` and print no line starting `film.json:` or naming a script line. Fix `film.json` and run it again until it does; expect several rounds. It writes the shot list to `$P/shots/E01.md` and the image prompts to `$P/cast/`. Reference images do not exist yet at this point; `check` says how many are still to be made, and that is not a failure. `budget` prints the price of each finish and says no cap is set: that is expected. Set `"budget"` only when the owner has given a number.
+`check` must end with `check: 0 failed` (its last line counts every stop, the shot table's and the rest, and agrees with its exit code; a `warning:` or `note:` line does not stop it) and print no line starting `film.json:` or naming a script line. Fix `film.json` and run it again until it does; expect several rounds. It writes the shot list to `$P/shots/E01.md` and the image prompts to `$P/cast/`. Reference images do not exist yet at this point; `check` says how many are still to be made, and that is not a failure. `budget` prints the price of each finish and says no cap is set: that is expected. Set `"budget"` only when the owner has given a number.
 
 ### Step 5. STOP 1: send the shot list to the owner
 
@@ -222,7 +222,7 @@ python3 series/tools/film.py images $P          # lists what is missing and the 
 python3 series/tools/film.py images $P --run
 ```
 
-The first time anything is made on Jimeng for a film, `film.py` gives the film's folder its own Jimeng canvas (`jimeng-novel init`, free; it writes `.jimeng/config.json`). Open every image and look at it. A person: one person, consistent across the views on the sheet, the garment as written, no text. A place: seen from where the protagonist stands, upright, the furniture where the block says, no people unless written, no readable text. If one is wrong, fix its description in `film.json`, delete the image file and its `cast/<name>.md`, run `check` and `images --run` again. Two retries at most, then tell the owner.
+The first time anything is made on Jimeng for a film, `film.py` gives the film's folder its own Jimeng canvas (`jimeng-novel init`, free; it writes `.jimeng/config.json`). Open every image and look at it. A person: one person, consistent across the views on the sheet, the garment as written, no text. A place: seen from where the protagonist stands, upright, the furniture where the block says, no people unless written, no readable text. If one is wrong, fix its description in `film.json`, delete the image file, run `check` (it rewrites `cast/<name>.md` from the new description) and `images --run` again. Two retries at most, then tell the owner.
 
 ### Step 7. Optional: a free preview
 
@@ -279,6 +279,7 @@ python3 series/tools/film.py draft $P --only S05 --run
 | Long stretches with nobody speaking; blind judges leave in the silences | the stages | Cut every stage with no line to 1.5 s or less (a step, not a walk), mark only the hook or the payoff `"silent"`, and keep silent stages to 15% of the runtime; if `check` notes the plan under 132 spoken characters a minute, shorten silent action, never pad (FORMAT.md section 3, "Dead air") |
 | A line announces the turn event (天钟……九响) but the picture never shows it; blind judges ask to see it | the stage | Give the event 2 s or more of picture with no line over it, or cut an insert in over the line (`"over"`: the host's sound and line run on, no runtime added); `check` warns (FORMAT.md section 3, "Shown, not told") |
 | The climax reads as fragments; blind judges cannot tell what happened at the turn | the stage, the cut | Mark the shot `"climax"`, give its beat one stage of 2 s or more, and cut around that stretch, never through it, with no piece under 1 s; `check` warns (FORMAT.md section 3, "The climax in one readable shot") |
+| A line is heard in the room and through a phone, and someone on screen mouths it | the stage | Say it off screen and name it in `"heard_through"`; write in the stage that the listener's lips stay closed for the whole line; `check` stops until both are there (FORMAT.md section 3, "A line heard twice") |
 | Several shots in a row look the same (same size, same angle, the same things in the same places) | the camera | Change the size or the angle of one in the middle; `check` warns on three in a row (FORMAT.md section 3, "Something new in every shot's framing") |
 | The protagonist's voice pitch stands out in `qc` | the voice | Listen. If it is a shouted line, it may be right. Otherwise re-run that shot |
 | H3: a seated person stands up | the stage | Say they stay seated where they enter and again at their big beat |

@@ -156,13 +156,30 @@ The beat the story turns on plays as one continuous shot of 2 s or more that the
 
 ### Something new in every shot's framing
 
-Three shots in a row that settle on the same size class (close, medium, wide) and the same angle (level, down, up) read as one shot. Film B's #4–#9 (the crowd, the swordsman centred, my fist and the lamp lower right, all level and medium) did. Change the size or the angle of one in the middle: an insert close on the prop, a wide from the step above. `film.py check` warns at plan time, reading the framing from each shot's `ending`, else the last size and angle word of its `camera`; it notes a shot that names neither, which it cannot see.
+Three shots in a row that settle on the same size class (close, medium, wide) and the same angle (level, down, up) read as one shot. Film B's #4–#9 (the crowd, the swordsman centred, my fist and the lamp lower right, all level and medium) did. Change the size or the angle of one in the middle: an insert close on the prop, a wide from the step above. `film.py check` warns at plan time, reading the framing from each shot's `ending`, else the last size and angle word of its `camera`; it notes a shot that names neither, which it cannot see. The words it reads:
+
+| class | words | what it frames |
+|---|---|---|
+| close | 特写, 大特写 | one face, one hand, or one object fills the frame |
+| medium | 近景, 中近景, 中景, 胸口以上, 腰部以上, 肩膀以上, 半身 | a person from the waist or chest up, with what is within reach; 近景 (chest up) counts as medium, not close |
+| wide | 全景, 远景, 全身 | whole bodies and the room around them |
+| down | 俯视, 俯看, 俯拍, 往下看, 向下看 | looking down (略带俯视 counts) |
+| up | 仰视, 仰拍, 仰望, 往上看 | looking up |
+| level | 平视 | eye level |
+
+### A line heard twice
+
+When a line is said live and also carried by a phone or a speaker in the room (film C, S08: my 「到了。一号桌，正倒酒呢。」 in the room and in 主管's phone at her ear), the video model gives the voice to a mouth it can see. So:
+
+- **The speaker is off screen.** In first person that is me; anyone else who says it is not in the shot's `people`.
+- **The stage says the listener's lips stay closed and still for the whole line** (主管的嘴唇一直闭着不动), so nobody on screen mouths it.
+- Name it in the shot: `"heard_through": {"一号桌，正倒酒呢。": "主管贴在耳边的手机"}`. `check` stops on a relayed line not named there, on a speaker in `people`, and on a stage that leaves the listener's lips free; the look-through checklist asks that no mouth moves on it. The speech check counts the echo as the same line, not extra speech.
 
 ### Shot length and camera movement
 
 Every shot runs 5 seconds or longer, about 10 on average, and the camera moves far more than it rests.
 
-- **A scene is one to four shots.** Cut on something I do or on a jump in time, never in the middle of someone's line.
+- **A scene is one to four shots in a vertical film; in 16:9, as many as the shot lengths need** (4 to 15 s each, 6 to 9 on average, so a 76 s scene is about 10: film C). Cut on something I do or on a jump in time, never in the middle of someone's line.
 - **Open a scene moving**: walking up to the counter, down a corridor, out of a door, along a river.
 - **The head goes to whoever speaks**, and tilts with them when they stand, sit or come down a step.
 - **Lean in while being talked at**; pull back when a crowd closes in.

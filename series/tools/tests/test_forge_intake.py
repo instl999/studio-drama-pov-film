@@ -106,6 +106,12 @@ for sh in lead["shots"]:
 lead_text, lead_notes, _ = forge_intake.convert(lead)
 check("the one character whose role is 主角 is 主人公 when nobody is 我, and that is noted",
       "主人公（平静）：好，我端稳。" in lead_text and any("one lead" in n for n in lead_notes), lead_notes)
+check("action lines that film the lead from outside are counted and named THIRD PERSON",
+      not any(n.startswith("THIRD PERSON") for n in lead_notes))
+outside = copy.deepcopy(lead)
+outside["shots"][1]["visual_action"] = "新来的面朝镜头，低头看托盘上的香槟。"
+third = [n for n in forge_intake.convert(outside)[1] if n.startswith("THIRD PERSON")]
+check("  (none in a script that keeps to what I see; one here)", len(third) == 1 and "1 of 5" in third[0] and "新来的" in third[0], third)
 film_py = open(os.path.join(TOOLS, "film.py"), encoding="utf-8").read()
 check("SHORT uses film.py's own density floor",
       "MIN_CHARS_PER_MIN = %d " % forge_intake.MIN_CHARS_PER_MIN in film_py)

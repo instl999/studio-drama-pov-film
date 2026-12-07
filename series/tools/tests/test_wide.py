@@ -7,6 +7,7 @@ the no-music cut and the measured sound. Clips, speech and music are made up wit
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -118,6 +119,7 @@ save(os.path.join(lib, "catalog.json"), {"schema_version": 1, "assets": assets})
 rc, out = run("check", proj)
 out0 = out
 check("a 16:9 film written to the study's rules passes check", rc == 0 and "0 failed" in out and "payoffs at 5 (S02)" in out, out)
+check("check's last line is the verdict, and says what its exit code says", rc == 0 and out.rstrip().endswith("check: 0 failed"), out[-200:])
 shots_md = open(os.path.join(proj, "shots", "E01.md"), encoding="utf-8").read()
 check("its prompts say landscape and carry the first-person lock",
       "比例 16:9" in shots_md and gate.pov("16:9") in shots_md and shots_md.count(gate.POV_LOCK) == 9 and "竖屏" not in shots_md)
@@ -140,7 +142,8 @@ def variant(change, expect, what):
     change(d)
     save(os.path.join(proj, "film.json"), d)
     rc, out = run("check", proj)
-    check(what, rc != 0 and expect in out, out)
+    verdict = re.search(r"check: (\d+) failed\s*$", out)
+    check(what, rc != 0 and expect in out and bool(verdict) and int(verdict.group(1)) > 0, out)
 
 
 variant(lambda d: d["scenes"][0]["shots"][0].update(stages=[{"seconds": 2, "text": "院子里的人看着镜头说：“这是第1回”"},
@@ -155,6 +158,9 @@ variant(lambda d: d["scenes"][3]["shots"][1].update(seconds=16, stages=[{"second
         "from 4 to 15", "a 16 s shot fails in 16:9")
 variant(lambda d: d["scenes"].pop(), "a 16:9 film runs 60 to 110 s", "a film under 60 s fails")
 variant(lambda d: d["music"]["stretches"][1].update(mood="nosuchmood"), "no track has the mood", "a mood the library lacks fails")
+variant(lambda d: (d.update(floor=200), d["places"]["院子"].update(block=["空间：" + "土院，墙是黄泥夯的，" * 12, "光：午后。", "背景里的人：村民。"])),
+        "characters are about this shot itself", "a shot whose own writing is under its floor stops check, and the verdict counts it")
+rc, out = run("check", proj)
 variant(lambda d: d.update(titles={"premise_seconds": 7, "date_seconds": 4}), "locked for the series", "the 16:9 title timings are locked")
 variant(lambda d: (d["styles"].update(asset=""), d["people"].update({"老王": {"images": {"默认": "cast/老王.默认.png"}, "body": "五十岁男性。"}})),
         "styles.asset is empty", "an empty image style fails while a reference image is still to be made")
@@ -288,6 +294,14 @@ check("a prop is drawn as its own reference image and attached to the shot that 
       rc == 0 and shots_md.count(F.REF_PROP % "旧尺子") == 1 and os.path.isfile(prop_md) and F.PROP_FIXED in open(prop_md, encoding="utf-8").read()
       and any(m[0] == "cast/旧尺子" for m in F.missing_images(f))
       and ("旧尺子", "cast/旧尺子.png", F.REF_PROP % "旧尺子") in f.refs(f.d["scenes"][0], f.d["scenes"][0]["shots"][0], 0, "Seedance_2.5"), out)
+d["props"]["旧尺子"]["body"] = "一把三十公分的旧木直尺，边角磨圆，刻度只有细线。"
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+text = open(prop_md, encoding="utf-8").read()
+check("a prompt file follows its description: changed in film.json, rewritten by check while the image is still to be made",
+      rc == 0 and "旧木直尺" in text and "旧铝三棱" not in text and "rewrote cast/旧尺子.md" in out, out[-300:])
+rc, out = run("check", proj)
+check("  and left alone when nothing changed", "rewrote" not in out, out[-300:])
 os.remove(prop_md)
 d["scenes"][1]["shots"][0]["match_from"] = d["scenes"][0]["shots"][-1]["id"]
 save(os.path.join(proj, "film.json"), d)
@@ -647,6 +661,33 @@ check("a climax beat of 2 s or more, kept whole, passes; a 1 s beat is warned",
       "climax" not in whole.split("payoffs at")[1] and "S06 stage 2, the climax beat, runs 1 s" in brief, whole[-300:] + brief[-300:])
 check("a cut that leaves the climax shot in fragments, or drops the beat, is warned (film B's #7-#9)",
       "fragments (0.7 s)" in bits and "does not keep the climax beat (stage 2" in bits, bits[-500:])
+
+
+def relay(change):
+    e = json.loads(json.dumps(film))
+    sh = e["scenes"][0]["shots"][0]                     # S01: 村长 on screen; I say 「到了」, heard in the room and in his phone
+    sh["lines"].append(["我", "到了"])
+    sh["stages"][1]["text"] += "画外响起主人公的声音：“到了”，同一个声音也从村长手里的手机里传出来。"
+    change(sh)
+    save(os.path.join(proj, "film.json"), e)
+    return run("check", proj)
+
+
+rc1, bare = relay(lambda sh: None)
+rc2, loose = relay(lambda sh: sh.update(heard_through={"到了": "村长手里的手机"}))
+rc3, shut = relay(lambda sh: (sh.update(heard_through={"到了": "村长手里的手机"}),
+                              sh["stages"][1].update(text=sh["stages"][1]["text"] + "村长的嘴唇一直闭着不动。")))
+rc4, onscreen = relay(lambda sh: (sh.update(heard_through={"你回来了1次": "我手里的手机"}),
+                                  sh["stages"][1].update(text=sh["stages"][1]["text"] + "村长的嘴唇一直闭着不动。")))
+check("a line heard through a phone as well as live stops check until it is named in heard_through", rc1 != 0
+      and "S01 stage 2: a line is heard through a phone or speaker as well as live" in bare, bare[-400:])
+check("  named, it stops until the stage says the listener's lips stay closed", rc2 != 0 and "keeps their lips closed" in loose, loose[-400:])
+check("  with the lips closed and the speaker off screen (me), it passes", rc3 == 0 and "heard" not in shut.split("payoffs at")[1], shut[-400:])
+check("  a speaker on screen may not be heard twice", rc4 != 0 and "says it off screen" in onscreen, onscreen[-400:])
+e = json.loads(json.dumps(film))
+e["scenes"][0]["shots"][0]["heard_through"] = {"到了": "村长手里的手机"}
+items = F.look_items(F.Film(proj), e["scenes"][0], e["scenes"][0]["shots"][0])
+check("  the look-through checklist asks that no mouth moves on it", any("到了" in x and "嘴唇一直闭着" in x for x in items), str(items))
 save(os.path.join(proj, "film.json"), d)
 os.remove(red)
 run("compose", proj)
@@ -676,6 +717,10 @@ made = load(os.path.join(fresh, "film.json")) if os.path.isfile(os.path.join(fre
 check("intake writes a new film as 16:9, 720p_up, the 16:9 timings, the warm look and a music skeleton",
       made.get("aspect") == "16:9" and made.get("finish") == "720p_up" and made.get("titles") == {"premise_seconds": 3, "date_seconds": 3}
       and made.get("styles", {}).get("warm") == F.WARM_LOOK and "stretches" in made.get("music", {}), out)
+import develop  # noqa: E402
+sheet_md = open(os.path.join(fresh, "DECISIONS.md"), encoding="utf-8").read() if os.path.isfile(os.path.join(fresh, "DECISIONS.md")) else ""
+check("intake prices its guess and sets the film's re-take rate from the study's measured 60%, not a hoped 30%",
+      develop.REROLL == 0.6 and made.get("reroll_rate") == develop.REROLL and "按 60% 重做估的" in sheet_md, sheet_md[-600:])
 check("intake writes the reference-image style (styles.asset), so a fresh film does not depend on filling it by hand",
       made.get("styles", {}).get("asset") == F.ASSET_LOOK and F.ASSET_LOOK)
 
