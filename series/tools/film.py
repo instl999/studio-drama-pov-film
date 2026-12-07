@@ -2392,7 +2392,7 @@ def cmd_intake(script_path, project, like=None, camera=None):
              "| 480p | 样片直接合成，放大到 1080 | %d |" % round(PRICE["draft"] * seconds * (1 + develop.REROLL)),
              "| 1080p | 先出样片，通过后逐条导出 | %d |" % round(PRICE["draft"] * seconds * (1 + develop.REROLL) + PRICE["1080p"] * seconds),
              "| 480p+超分 | 先出 480p 样片，看过通过的镜头再用即梦快速超分到 1080p | %d |" % round(PRICE["draft"] * seconds * (1 + develop.REROLL) + PRICE["upscale"] * seconds), "",
-             "按 %d%% 重做估的（2026-12 两部 16:9 试片实测的重拍比例）。不说就按 720p+超分；给一个积分上限，到上限就停下来问。" % round(develop.REROLL * 100), "",
+             "按 %d%% 重做估的（2026-12 三部 16:9 试片实测的重拍比例）。不说就按 720p+超分；给一个积分上限，到上限就停下来问。" % round(develop.REROLL * 100), "",
              "## 8. 画幅和音乐", "默认横屏 16:9，配乐从你的音乐库按情绪挑（每段的情绪写在 film.json 的 music 里）；不要配乐就写 \"music\": false。"
              "每次合成都另出一版没有配乐的（.nomusic.mp4）。竖屏 9:16 也能做，说一声。", "",
              "## 我要先看一眼的句子", "下面这些是脚本里没用冒号写明、或者没写清谁说的；我读稿后定，不用你管，除非我在上面问到。"]

@@ -62,7 +62,7 @@ TEMPLATE = {
     "titles": {"premise_seconds": 3, "date_seconds": 3},
     "end_card": None,
     "floor": 3000,
-    "reroll_rate": 0.6,                                  # measured on the 2026-12 study films (develop.REROLL)
+    "reroll_rate": 0.55,                                 # measured on the 2026-12 study films (develop.REROLL)
     "grade": "film",
     "lead_voice": "",
     "continuing": False,

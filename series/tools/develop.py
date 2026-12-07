@@ -33,9 +33,12 @@ sys.path.insert(0, TOOLS)
 import intake  # noqa: E402
 
 PRICE_720P, PRICE_UPSCALE, PRICE_IMAGE = 20, 1, 4
-# Re-takes as measured, not hoped: the 2026-12 study's 16:9 films spent 3,409 credits on 96 s (film A) and 2,682 on 88 s
-# (film B), 35.5 and 30.5 a planned second against 27 at 30% re-takes, so about 60% of the seconds were made twice.
-REROLL = 0.6
+# Re-takes as measured, not hoped: the 2026-12 study's 16:9 films spent 3,409 credits on 96 s (film A), 2,682 on 88 s
+# (film B) and 2,208 on 77 s before its upscale (film C: 109 s of 720p takes for 77 planned, 28 of pictures; about 2,290
+# with the upscale), so 35.5, 30.5 and about 29.7 a planned second against 27 at 30% re-takes. Made twice: about 70% of
+# A's seconds, 45% of B's, 42% of C's; 53% over the three, weighted by seconds. 0.55 rounds that up; the later two ran
+# lower, so a run priced at 0.55 should have room left, not run short.
+REROLL = 0.55
 OPTIONS = [(1, 60), (1, 90), (1, 110), (3, 60), (3, 90), (5, 60), (10, 60)]   # an episode runs 60 to 110 s (FORMAT.md 1a)
 CLICHES = ("眼底闪过一丝", "嘴角勾起一抹", "一字一顿", "目光微动", "这一次，换我", "空气仿佛凝固", "时间仿佛静止", "五味杂陈",
            "千言万语化作", "意味深长地", "不知为何", "莫名的情绪", "声音很轻", "眼神复杂")

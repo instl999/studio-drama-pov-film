@@ -725,8 +725,8 @@ check("intake writes a new film as 16:9, 720p_up, the 16:9 timings, the warm loo
       and made.get("styles", {}).get("warm") == F.WARM_LOOK and "stretches" in made.get("music", {}), out)
 import develop  # noqa: E402
 sheet_md = open(os.path.join(fresh, "DECISIONS.md"), encoding="utf-8").read() if os.path.isfile(os.path.join(fresh, "DECISIONS.md")) else ""
-check("intake prices its guess and sets the film's re-take rate from the study's measured 60%, not a hoped 30%",
-      develop.REROLL == 0.6 and made.get("reroll_rate") == develop.REROLL and "按 60% 重做估的" in sheet_md, sheet_md[-600:])
+check("intake prices its guess and sets the film's re-take rate from the study's measured 55% (films A-C), not a hoped 30%",
+      develop.REROLL == 0.55 and made.get("reroll_rate") == develop.REROLL and "按 55% 重做估的" in sheet_md, sheet_md[-600:])
 check("intake writes the reference-image style (styles.asset), so a fresh film does not depend on filling it by hand",
       made.get("styles", {}).get("asset") == F.ASSET_LOOK and F.ASSET_LOOK)
 
