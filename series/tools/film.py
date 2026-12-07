@@ -900,7 +900,7 @@ def silent_stages(sh):
 def dead_air(film):
     """The plan's silence and density before any spend. -> (rc, notes): rc 1 when a shot still to be made holds a stage
     with no line longer than SILENT_STAGE_MAX s unmarked, or when silent stages are more than SILENT_SHARE_MAX of
-    a plan not yet started (in a film already part made, of the shots still to make); a plan under MIN_CHARS_PER_MIN is a note with the seconds of silent action
+    a plan not yet started (in a film already part made and over the share as a whole, of the shots still to make); a plan under MIN_CHARS_PER_MIN is a note with the seconds of silent action
     to cut (the cure is shorter silent action, never padding)."""
     rc, out, total, silent, chars, open_shots = 0, [], 0, 0, 0, 0
     open_total = open_silent = 0
@@ -926,8 +926,10 @@ def dead_air(film):
     if total:
         share = silent / float(total)
         open_share = open_silent / float(open_total) if open_total else 0
-        if open_total and open_total < total and open_share > SILENT_SHARE_MAX:
-            # a re-take in a film already made: the shots still to make are held to the share on their own
+        if open_total and open_total < total and open_share > SILENT_SHARE_MAX and share > SILENT_SHARE_MAX:
+            # a re-take in a film already made over the share (made under older rules): the shots still to make are
+            # held to it on their own. A plan within the share is not: making its talkiest shots first (film C's S01,
+            # 2026-12-07) leaves the rest over 15% of what is left without a second of silence added
             out.append("%d s of the %d s still to make is stages with no line (%d%%); keep it to %d%% or less: shorten the "
                        "silent action" % (open_silent, open_total, round(100 * open_share), round(100 * SILENT_SHARE_MAX)))
             rc = 1

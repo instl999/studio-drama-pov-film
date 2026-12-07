@@ -274,6 +274,12 @@ for sc in quiet["scenes"]:
 save(os.path.join(proj, "film.json"), quiet)
 rc, out = run("check", proj)
 check("a re-take whose own stages all speak passes in a quiet film", "still to make" not in out and "note: " in out, out[-600:])
+st["shots"] = {"S%02d" % (k + 1): {"status": "drafted", "tries": 1, "credits": 0} for k in range(len(LENGTHS)) if k != 4}
+save(state_path, st)                                   # film C, 2026-12-07: a plan within 15%, its talky shots made first
+save(os.path.join(proj, "film.json"), film)
+rc, out = run("check", proj)
+check("a plan within the silent share is not stopped when the shots left are quieter than the ones made",
+      rc == 0 and "still to make" not in out and "check: 0 failed" in out, out[-600:])
 if kept is None:
     os.remove(state_path)
 else:
