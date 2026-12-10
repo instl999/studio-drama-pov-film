@@ -7,7 +7,7 @@
 全部步骤在仓库根目录的 `AGENTS.md` 里。命令都在仓库根目录下跑，片子放在 `films/<片名>/`：
 
 1. `python3 series/tools/film.py intake <粗稿> films/<片名>`　生成 `film.json` 骨架和 `DECISIONS.md`。
-2. 读稿，填好 `DECISIONS.md`，把片子写进 `film.json`（形状见同目录的 `film.skeleton.json`，每个键的意思见 `series/FILM.md`；每个镜头自己的文字不少于 3,000 字）。
+2. 读稿，填好 `DECISIONS.md`，把片子写进 `film.json`（形状见同目录的 `film.skeleton.json`，每个键的意思见 `series/FILM.md`；每条镜头提示词（场景 block 加镜头自己的文字）不少于 3,000 字，其中镜头自己的文字不少于 2,000 字）。
 3. `film.py check` 和 `film.py budget` 都过了，把 `DECISIONS.md`、`shots/E01.md` 和 `cast/` 下的图片提示词一起发给片主。**第一次停：片主没点头之前，什么都不生成。**
 4. 片主点头后，把原话记下来：`film.py approve films/<片名> "原话"`。然后 `images --run` → `preview`（可选）→ `draft --run` → 逐条看片、`review` → `compose`。**第二次停：片主看成片。**
 5. 片主说没问题：`film.json` 里写 `"accepted": true`，`compose --final`；写 `cover/E01.md`，`cover --run` 出图、选图、压标题。
@@ -23,7 +23,7 @@
 - 媒介：photoreal（系列固定）
 - 风格句：<冷调一句、暖调一句、资产一句，写进 film.json 的 styles>
 - 引擎：<jimeng / h3>
-- 成片规格：720p 生成，合成时放大到 1080（jimeng 默认）；h3 是 768×1344 放大到 1080
+- 成片规格：720p 生成，过了看片的镜头用即梦放大到 1080p（`720p_up`，intake 写的默认）；h3 是 768×1344 放大到 1080
 - 上限：<积分上限；h3 另给一个显卡费用上限，单位元>
 - 画布：<未建 / 链接>
 - 进度：<粗稿 / 定稿单 / 分镜稿 / 图 / 样片 / 成片 / 封面>

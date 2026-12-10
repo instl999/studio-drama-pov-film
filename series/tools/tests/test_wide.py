@@ -199,6 +199,38 @@ quiet_open, quiet_held = opens_quiet(), opens_quiet("head")
 check("a shot that opens a scene on 4 s of picture with no line and no hold is warned; \"hold\": \"head\" clears it",
       "warning: S04 opens its scene on 4 s of picture" in quiet_open and "opens its scene" not in quiet_held
       and "S01 opens its scene" not in quiet_open, quiet_open[-700:] + quiet_held[-300:])
+def quiet_tails(d, mark=None):                          # every shot's last stage loses its line: silent action
+    for sc in d["scenes"]:
+        for sh in sc["shots"]:
+            sh["stages"][-1]["text"] = "村长的右胳膊伸进画面，他握住我的手，点了点头"
+            sh["lines"] = sh["lines"][:-1]
+            if mark:
+                sh["stages"][-1]["silent"] = mark
+
+
+variant(quiet_tails, "the edit cuts at least 22.0 s of silent stages",
+        "a 72 s plan whose unmarked silent last stages leave a cut of 50 s at most fails (the 60 s floor is the cut's)")
+quiet_kept = json.loads(json.dumps(film))
+quiet_tails(quiet_kept, "payoff")
+save(os.path.join(proj, "film.json"), quiet_kept)
+check("  the same stages marked \"silent\": \"payoff\" are kept whole and pass that rule",
+      getattr(F, "silent_trims", lambda f: None)(F.Film(proj)) == 0.0 and "silent stages" not in run("check", proj)[1])
+
+
+def body_check(text):
+    d = json.loads(json.dumps(film))
+    d["scenes"][0]["shots"][2]["stages"][0]["text"] = text + d["scenes"][0]["shots"][2]["stages"][0]["text"]
+    save(os.path.join(proj, "film.json"), d)
+    return run("check", proj)[1]
+
+
+shown = body_check("主人公掏东西时，自己棉袄的前襟被拉开一点，露出里面一截灰色毛衣的下摆。")
+kept_out = body_check("主人公起身时，腿、膝盖和鞋都不入画；她把托盘推到主人公胸前。主人公的右手抬到胸前压了压。")
+check("my own coat front or legs in frame is warned; legs kept out of frame, or a hand or tray at my chest, is not",
+      "warning: S03 shows my own body" in shown and "shows my own body" not in kept_out, shown[-400:] + kept_out[-300:])
+check("money, a dial and a pawn ticket are print carriers the look-through checks at full size",
+      all(w in F.print_carriers({"stages": [{"text": "四张钞票、表盘和一张当票"}]}) for w in ("钞票", "表盘", "当票")))
+save(os.path.join(proj, "film.json"), film)
 variant(lambda d: d["scenes"][3]["shots"][1].update(seconds=16, stages=[{"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][0]["text"]},
                                                                          {"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][1]["text"]}]),
         "from 4 to 15", "a 16 s shot fails in 16:9")

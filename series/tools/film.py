@@ -117,7 +117,7 @@ CLIMAX_MIN = 2.0                            # seconds of one continuous stage th
 # The turn stays on screen (film C, 2026-12-07: the call that turns the story got a 1 s stage, then a cut). In the 60
 # references the time from the turn to the next cut runs p25 1.9 s, median 4.5 s (59 marked; the 32 clearest p25 1.7 s),
 # and its shot p25 4.4 s, median 7.4 s: they keep it in view, though they talk straight through it (no silent beat:
-# median 0.5 s to the next line). Stages are whole seconds, so 2 s. ~/first-pov-study/turnbeat/
+# median 0.5 s to the next line). Stages are whole seconds, so 2 s.
 TURN_SHOW_MIN = 2.0
 # What the edit keeps of a 16:9 shot's silent ends ("hold"). The film's first shot is the hook: it keeps its head unless
 # it says otherwise (film C, 2026-12-09: the broken glass that opens the film was trimmed to 0.4 s before the first word,
@@ -901,6 +901,47 @@ def climax_faults(film):
     return sh["id"], out
 
 
+def silent_trims(film):
+    """-> seconds the edit is sure to cut: every end stage with no line, not marked "silent" and not held, keeps
+    SILENT_STAGE_MAX s (the film's first shot keeps its head). The silence around each spoken line is cut too, but how
+    much is known only from the take."""
+    cut, n = 0.0, 0
+    for sc, sh, _ in film.shots():
+        if is_insert(sh):
+            continue
+        stages, n = sh.get("stages") or [], n + 1
+        if not stages or not film.subtitle_parts(sh):
+            continue
+        hold = sh.get("hold", "head" if n == 1 else "")
+        ends = [(stages[0], hold not in ("head", "both"))]
+        if len(stages) > 1:
+            ends.append((stages[-1], hold not in ("tail", "both")))
+        for st, trims in ends:
+            if trims and not SPEECH.search(st.get("text", "")) and st.get("silent") not in SILENT_MARKS:
+                cut += max(0.0, st.get("seconds", 0) - SILENT_STAGE_MAX)
+    return cut
+
+
+# My own torso or legs in frame: a sentence that names 主人公 and his own coat front, belly, legs or feet (the
+# 2026-12-09 fresh-clone rehearsal opened my coat to show the sweater under it). Not "胸前": a hand or a tray goes
+# there without my chest being seen. A sentence that keeps them out of frame (不入画) is the rule kept, not broken.
+MY_BODY = re.compile(r"(主人公|自己)的?[^，。；“”]{0,8}?(前襟|衣襟|衣摆|下摆|肚子|大腿|膝盖|脚尖|鞋尖|裤腿)")
+OUT_OF_FRAME = re.compile(r"不入画|不进画|不出现|看不到|不露")
+
+
+def my_body(film):
+    """-> [(shot id, the words)] for a sentence that puts my own torso or legs in the picture."""
+    out = []
+    for sc, sh, _ in film.shots():
+        text = "".join(sh.get("setup", [])) + "".join(st.get("text", "") for st in sh.get("stages") or []) + sh.get("ending", "")
+        for sentence in re.split(r"[。；]", SPEECH.sub("", text)):
+            hit = "主人公" in sentence and not OUT_OF_FRAME.search(sentence) and MY_BODY.search(sentence)
+            if hit and not ("自己" not in hit.group(0) and "主人公" not in hit.group(0)):
+                out.append((sh["id"], hit.group(0)))
+                break
+    return out
+
+
 def open_trims(film):
     """-> [(shot id, seconds of stage 1)] for every shot that opens a scene (the film's first excepted: it keeps its head)
     whose first stage has no line, is not marked "silent", and whose shot says no "hold": the edit will cut that picture
@@ -1150,6 +1191,20 @@ def study_checks(film):
     if not 60 <= total <= 110:
         print("the film runs %d s as written; a 16:9 film runs 60 to 110 s" % total)
         rc = 1
+    trimmed = silent_trims(film)
+    if trimmed and 60 <= total and total - trimmed < 60:
+        print("the edit cuts at least %.1f s of silent stages (an end stage with no line keeps %.1f s unless marked "
+              "\"silent\" or held), so the cut runs %.1f s at most, under 60: mark or hold the silent action worth keeping, "
+              "or write more" % (trimmed, SILENT_STAGE_MAX, total - trimmed))
+        rc = 1
+    elif trimmed:
+        print("note: the edit cuts at least %.1f s of silent stages, so the cut runs %.1f s at most (less the silence "
+              "around each line)" % (trimmed, total - trimmed))
+    if first:
+        for sid, said in my_body(film):
+            print("warning: %s shows my own body (「%s」): only my hands and forearms come into frame, at its lower edge "
+                  "(a first-person film never sees the protagonist; the image model draws a torso as someone else's)"
+                  % (sid, said))
     mean = total / float(len(starts))
     if not 6 <= mean <= 9:
         print("note: shots average %.1f s; the aim is 6 to 9" % mean)
@@ -1325,10 +1380,10 @@ def cmd_budget(film):
     routes = [
         ("sample", "480p samples, enlarged to 1080 in the edit", PRICE["draft"] * seconds * (1 + r)),
         # a 720p clip is a fresh take whatever was drafted before, so drafting first only adds cost
-        ("720p", "generate straight at 720p, enlarge to 1080 in the edit (the default)", PRICE["720p"] * seconds * (1 + r)),
+        ("720p", "generate straight at 720p, enlarge to 1080 in the edit (a film.json with no \"finish\")", PRICE["720p"] * seconds * (1 + r)),
         ("1080p", "draft all, then export the approved drafts", PRICE["draft"] * seconds * (1 + r) + PRICE["1080p"] * seconds),
         ("sample_up", "480p samples, every passed shot upscaled to 1080p by Jimeng (fast)", PRICE["draft"] * seconds * (1 + r) + PRICE["upscale"] * seconds),
-        ("720p_up", "720p takes, every passed shot upscaled to 1080p by Jimeng (fast); the default for new films",
+        ("720p_up", "720p takes, every passed shot upscaled to 1080p by Jimeng (fast); the default: what intake writes",
          PRICE["720p"] * seconds * (1 + r) + PRICE["upscale"] * seconds),
     ]
     cap, spent = d.get("budget"), film.state.get("spent", 0)
@@ -1931,7 +1986,8 @@ def qc_shot(film, sc, sh):
     return checks
 
 
-PRINT_WORDS = ("图纸", "施工图", "纸条", "尺子", "屏幕", "手机", "标签", "招牌", "牌子", "令牌", "书页", "信封", "报纸", "证件", "票据", "本子", "文件", "合同", "匾额", "横幅")
+PRINT_WORDS = ("图纸", "施工图", "纸条", "尺子", "屏幕", "手机", "标签", "招牌", "牌子", "令牌", "书页", "信封", "报纸", "证件", "票据", "本子", "文件", "合同", "匾额", "横幅",
+               "钞票", "纸币", "表盘", "钟面", "当票", "收据", "账本", "名单", "奖状", "证书")
 
 
 def print_carriers(sh):

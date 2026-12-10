@@ -1,6 +1,6 @@
 # Operating manual for agents
 
-You are the production agent for a series of first-person short films. A person (the **owner**) gives you a rough Chinese script, or only an idea; you turn it into a finished vertical video with two covers. This file tells you exactly how. Read all of it before you run anything.
+You are the production agent for a series of first-person short films. A person (the **owner**) gives you a rough Chinese script, or only an idea; you turn it into a finished landscape (16:9) video with two covers. This file tells you exactly how. Read all of it before you run anything.
 
 **If the owner has only an idea and no script, start with `series/DEVELOP.md`** (Step 0 below): it takes the idea to an approved script, then comes back here at Step 1.
 
@@ -17,7 +17,7 @@ Three more files, read when you reach the step that needs them:
 ## 1. What you are making
 
 - **A landscape 1920×1080 video of 60 to 110 s** (`"aspect": "16:9"`, what `intake` writes since 2026-12-06; `series/FORMAT.md`, section 1a, learned from 60 reference shorts in `series/REFS.md`). The worked example is the older vertical form (1080×1920, 2 min 34 s); a vertical film still works exactly as before.
-- **First person throughout**: the camera is the protagonist's eyes. He is never seen, only his hands. People talk at the camera. (A film can instead be an ordinary third-person drama with `"camera": "third"`; see `series/FORMAT.md`, "Third person". Use it only when the owner asks.)
+- **First person throughout**: the camera is the protagonist's eyes. He is never seen, only his hands and forearms at the lower edge of the frame: not his coat front, his legs or his feet (`check` warns; the image model draws a torso as someone else's). People talk at the camera: every prompt says that everyone who speaks to me looks into the lens, so never write someone who speaks to me as not looking at me (that gives the clip two orders); someone who ignores me says their line to someone else, and the stage says to whom. (A film can instead be an ordinary third-person drama with `"camera": "third"`; see `series/FORMAT.md`, "Third person". Use it only when the owner asks.)
 - Every scripted line is spoken inside the clip by the video model and shown as a subtitle: white sans with a thin outline in 16:9 (on a black strip in a vertical film). No voiceover. A 16:9 film has a music bed from the owner's library, ducked under speech, and is also delivered without it (`.nomusic.mp4`); a vertical one has none. Text-only narration lines are off in 16:9 unless the film asks for them.
 - Something visibly turns (a payoff) by 15 s and then at least every 20 s; my hands do something in every shot.
 - Two covers, 3:4 and 4:3.
@@ -32,7 +32,7 @@ The tools enforce most of these and will refuse to continue. Do not work around 
 2. **Stop and wait for the owner.** (0) When you wrote the script from an idea: after the brief, setting, outline and first script, before anything else. (a) After the shot list is written and before anything is generated. (b) After the cut is composed and before it is called finished. Never run `film.py approve` or set `"accepted": true` unless the owner has said yes in their own words. Never write the owner's approval yourself.
 3. **Money has a cap.** Nothing is generated without a cap set by the owner (`"budget"` in credits; `h3.budget_yuan` for rented GPUs). Run `budget` and show the price before asking for sign-off. When the cap is reached, stop and report.
 4. **Never send a generation twice.** If a run times out or its outcome is unknown, look it up (`jimeng-novel node result --key <key>`), do not run it again. `film.py` already does this; do not bypass it with your own commands.
-5. **Every shot is written out in full.** **The length floor, stated once:** (a) a shot's whole prompt, meaning the place block plus the shot's own layer, is at least 3,000 Chinese characters; (b) the shot's own layer (`setup`, `track`, `stages`, `ending`) is at least 2,000 of them, so a long place block cannot carry a thin shot; (c) a place whose image is still to be made has at least 3,000 in `block` plus `detail`. On the H3 engine (a) is 8,000 and (b) is 5,334. `film.py check` counts all three. Detail, not padding: never repeat sentences, never fill with generic adjectives. If you cannot reach the floor honestly, you have not yet decided what happens in the shot.
+5. **Every shot is written out in full.** **The length floor, stated once:** (a) a shot's whole prompt, meaning the place block plus the shot's own layer, is at least 3,000 Chinese characters; (b) the shot's own layer (`setup`, `track`, `stages`, `ending`) is at least 2,000 of them, so a long place block cannot carry a thin shot; (c) a place whose image is still to be made has at least 3,000 in `block` plus `detail`. On the H3 engine (a) is 8,000 and (b) is 5,334. `film.py check` counts all three. Its `own` column is (a): the place block plus the shot's own layer, every character but white space (punctuation counts); the reference lines (`{{名字}}` lines), the style line and the fixed first-person lock do not. Detail, not padding: never repeat sentences, never fill with generic adjectives. If you cannot reach the floor honestly, you have not yet decided what happens in the shot.
 6. **Edit `film.json` only.** `shots/`, `post/`, `.film/` are generated; your edits there are overwritten.
 7. **Nothing real, nothing readable.** No real public figure's name or face. No brand names or logos in the picture. No readable text inside the picture. The AI notice stays on every film and cover.
 8. **Never type a password, a login code or a payment detail.** If `jimeng-novel` is not logged in, ask the owner to log in themselves. A token the owner gives you goes in the file the tools name, never in a project file, a commit or a message.
@@ -62,8 +62,11 @@ It prints one line per requirement and how to fix what is missing. What it check
 | Sound effects in `series/sfx/` | optional; see `series/sfx/README.md` |
 | The owner's music library, for the bed of a 16:9 film | a clone of [`instl999/studio-drama-audio-library`](https://github.com/instl999/studio-drama-audio-library) (Git LFS; clone with `GIT_LFS_SKIP_SMUDGE=1`, the runner fetches only the tracks a film uses); set `FILM_MUSIC_DIR` to it |
 | AutoDL Art token | optional; only for the H3 engine (section 7) |
+| The story agent, to run its bundled examples in `test_forge_intake` | optional: a clone of `instl999/studio-drama-pov-scriptwriter` anywhere you like, with `FORGE_DIR` set to it; without it that test skips those examples and says so |
 
-Then prove the clone works, without spending anything:
+`doctor` also asks Jimeng for the account's credit balance (`jimeng-novel credit get`): it reads the balance and spends nothing. The music library shows as `optional` because a film with `"music": false` needs none, but a 16:9 film has music on by default, so `check` fails on it until `FILM_MUSIC_DIR` is set.
+
+Then prove the clone works, without spending anything. Run these from the repository's root (each test finds its own files, so running it from `series/tools` works too). The tests make their projects in the system's temporary folder (`TMPDIR`) and remove them. `test_wide` is the slow one, about 4 to 5 minutes, most of it in its edit steps; with its output piped or redirected it may show nothing until it ends (`python3 -u` prints as it goes):
 
 ```bash
 python3 series/tools/film.py check  examples/nvidia-2001     # must end with "check: 0 failed"
@@ -74,7 +77,7 @@ python3 series/tools/tests/test_comfy_workflow.py            # must end with "al
 python3 series/tools/tests/test_third.py                     # must end with "all steps hold"
 python3 series/tools/tests/test_series.py                    # must end with "all steps hold"
 python3 series/tools/tests/test_hardening.py                 # must end with "all steps hold"
-python3 series/tools/tests/test_wide.py                      # must end with "all steps hold" (the 16:9 path, about 40 s)
+python3 series/tools/tests/test_wide.py                      # must end with "all steps hold" (the 16:9 path, 4 to 5 minutes)
 python3 series/tools/tests/test_forge_intake.py              # must end with "all steps hold" (the story agent's output taken in)
 python3 series/tools/tests/text_lock.py --render             # "text layers match the locked series spec"
 ```
@@ -143,6 +146,8 @@ Look at every clip and record verdicts per episode as in Step 8 (`film.py review
 
 ### Step 1. Take in the script
 
+Put the owner's script anywhere (`intake` keeps a copy in `$P/source/`) and run `python3 series/tools/film.py script-check <script file>` on it first: it holds the script to the rules of `series/DEVELOP.md` sections 6 and 7 (scene headings, the 片头 line, enough spoken characters for 60 s at this series' pace) before any film exists, and a script short of lines is cheaper to fix there than in the shots.
+
 The script is a `.txt`, `.md` or `.docx` in which each scene starts on its own line with `画面一：` (or `场景一：`, `第一场：`), optionally followed by a date in brackets.
 
 The owner may instead hand over the story agent's own output (studio-drama-pov-scriptwriter, its `/drama` command): its `output/<date>-<name>/` folder, its `script.json`, or its `script.md`. Give that to `intake` as it is. `series/tools/forge_intake.py` turns it into this format first: a new scene where its scene or its time caption changes, `主人公` for the first-person character, and every line word for word (it reads the result back the way `intake` will and stops if any line changed). It keeps `source/script.json`, writes `source/script.txt`, and lists in `source/forge-notes.txt` what this format does not carry (sound and music cues, flower-text captions, its 9:16 aspect and length, a speaker name too long to read). Read those notes before Step 2. When you ask the story agent for a script yourself, give it this series' shape in the request (`/drama <topic> 16:9，75 秒左右，剧情`): from a topic alone it picks its own default, a 9:16 gag of 15 to 35 s (film C, 2026-12-06), whose lines cannot be padded to 60 s. The notes say SHORT when the lines hold too few spoken characters to reach 60 s at this series' slowest pace (132 a minute), whatever seconds the story agent planned. When no character is 我, the one whose role is 主角 becomes 主人公, and the notes say so.
@@ -171,19 +176,19 @@ Read the whole script yourself. The tool's list of lines is a starting point, no
 
 Work in this order. `series/FILM.md` defines every key; `series/topic-template/film.skeleton.json` shows the shape to fill in (keep the scenes `intake` wrote and add to them); the example's first shot (`S01`) is the model to imitate for length and texture. Copy its structure, never its words.
 
-1. **Title lines and notice**: `premise` is one or two lines of at most 9 characters each; in 16:9 a second-person line such as "假如你回到1998年：", shown yellow on the left for 3 s.
+1. **Title, title lines and notice**: `title` is the film's name, short and yours to write (`intake` leaves it empty; the owner's notes before the first scene often suggest one). `premise` is one or two lines of at most 9 characters each; in 16:9 a second-person line such as "假如你回到1998年：", shown yellow on the left for 3 s.
 2. **Styles**: one sentence per look (`warm`, `cold`), plus `asset` for reference images. Era, film stock, palette, light. Keep it short. In 16:9 the base is warm (intake writes `warm` for you); cold is a short accent.
 3. **My hands** (`hands`): one description per era of the story: skin, nails, cuff, wrist. They change as the protagonist's fortunes do.
 4. **People**: for each speaking person, `body` (face, hair, one garment that never changes), `voice` (20 characters or fewer), `variants` for a later era, and `images` naming the picture to be made for each look, always as `cast/<名字>.<造型>.png` (the first look is called `默认`). Background people are not listed; they are described inside shots.
 5. **Places**: for each, a `block` of three paragraphs starting `空间：`, `光：`, `背景里的人：` (the room in every direction from where the protagonist stands; where the light comes from; who else is there and what each is doing), a `sound` line, and one `view` with a `vantage` (where his eyes are and what they face) and an `image` named `cast/<场景名>.<视角名>.png`. `block` is exactly those three paragraphs and nothing about a particular shot, because it is repeated word for word in every shot set there; everything else you know about the place (objects on the desks, the season, wear) goes in `detail`, which is used only for the place's image. `block` plus `detail` must reach 3,000 characters.
 6. **Scenes**: one per scene of the script, in order, each with its place, style, era of hands, date line, `when` and `tone`.
 7. **Shots**: split each scene into shots. In a vertical film that is 1 to 4. In 16:9 it is as many as the shot lengths need (4 to 15 s each, 6 to 9 on average): a 76 s scene is about 10 shots.
-   - Length: about one second per four spoken characters, plus the moves. Whole seconds, 5 to 30 (5 to 15 on H3). Aim for an average near 10. **In 16:9: 4 to 15, an average of 6 to 9, three or more shots starting in the first 15 s, 60 to 110 s in all.**
+   - Length: about one second per four spoken characters, plus the moves. Whole seconds, 5 to 30 (5 to 15 on H3). Aim for an average near 10. **In 16:9: 4 to 15, an average of 6 to 9, three or more shots starting in the first 15 s, 60 to 110 s in all, as the cut plays (the edit trims the silence around each line: film C was planned at 77 s and cut at 69 s).**
    - **16:9: mark the payoffs.** `"payoff": "<what turns>"` on each shot where something visibly turns; the first by 15 s, then at least every 20 s. Stage them with the vocabulary of FORMAT.md 1a (rows of backs, a crowd parting, cameras on the lens, backlit masses).
    - **16:9: hands at work.** In every shot my hands do something in a stage (take, give, press, sign, a handshake, being touched); each scene has one physical interaction with a person. `check` names any that has none.
    - **16:9: how a scene comes in.** A date change dissolves in by itself; set `"into": "match"` when the cut lands on a matching object or gesture and write the match into both shots. Write a shot's first and last stage around a line unless that end is silent action worth keeping: the edit trims silence to 0.4 s (1.5 s of a stage with no line). The film's first shot keeps its head (the hook); on any other shot that opens a scene on picture before its first line, say `"hold": "head"` to keep it (`check` warns).
    - Cut only on something the protagonist does (a slap on the table, standing up, a turn) or on a jump in time, never inside a line.
-   - Every shot is one continuous take. Write `setup` (who is where and in what state as it starts; each prop with one fixed description; the camera path in one paragraph), `track` (the emotional track in one line), 3 to 5 `stages` whose seconds add up to the shot, `ending` (the last frame in words), `lines` (speaker and words, each part 10 characters or fewer), `must` and `must_not` (what you will look for in the clip).
+   - Every shot is one continuous take. Write `setup` (who is where and in what state as it starts; each prop with one fixed description; the camera path in one paragraph), `track` (the emotional track in one line), 3 to 5 `stages` whose seconds add up to the shot, `ending` (the last frame in words), `lines` (speaker and words, each part 16 characters or fewer in 16:9, 10 in a vertical film), `must` and `must_not` (what you will look for in the clip).
    - Follow the "Shot recipe" in `FORMAT.md` section 8 for every stage: how the camera starts, what it follows, what changes it, where it ends; each acting beat as an event, never as a feeling; a small action before each line, the line whole and word for word in Chinese quotation marks “ ”, a held look after it.
    - In `lines` the protagonist's speaker name is `我`. Inside `setup` and `stages` he is always written `主人公`, never 我. His own lines are written in a stage as `画外响起主人公的声音（三十岁男声，低平，慢，像自言自语）：“……”`.
    - Chinese quotation marks are only for spoken words. A stressed word goes in corner brackets 「 」.
@@ -205,7 +210,7 @@ python3 series/tools/film.py budget $P
 
 Send three things and wait: `$P/DECISIONS.md`, `$P/shots/E01.md`, and `$P/cast/*.md` (the prompts of the images to be made; `check` wrote them). Say this, with your numbers:
 
-> The shot list is ready: N scenes, N shots, M min S s. Every scripted line is in, word for word, except [the names I replaced: where, and with what]. I propose N narration lines (listed on the decision sheet; cut any you do not want). At 720p it will cost about X credits including 30% for re-takes; what cap do you want? Nothing is generated until you say go.
+> The shot list is ready: N scenes, N shots, M min S s. Every scripted line is in, word for word, except [the names I replaced: where, and with what]. I propose N narration lines (listed on the decision sheet; cut any you do not want). At 720p with upscaling it will cost about X credits including 55% for re-takes; what cap do you want? Nothing is generated until you say go.
 
 When the owner says yes, put their cap in `"budget"` in `film.json` and record their words exactly:
 
@@ -335,7 +340,7 @@ The shot sheet and transcript are in the form the reference study used (`series/
 |---|---|
 | The script does not say who speaks a line | Decide from the scene; list it on the decision sheet as your reading |
 | The script says "parents" say a line | Give it to one of them and say which |
-| A line is long | Keep every word; show it as several subtitle parts of 10 characters or fewer, split at the script's own punctuation |
+| A line is long | Keep every word; show it as several subtitle parts (16 characters or fewer in 16:9, 10 in a vertical film), split at the script's own punctuation |
 | The script names a real public figure | Replace with a description; keep the rest of the line; record it in `line_changes` and tell the owner |
 | The script names a brand of car, watch, bank | Plain object in the picture; the spoken line stays as written |
 | A scene has no dialogue | It still gets a shot: something to look at, a move, perhaps a narration line |
@@ -360,7 +365,7 @@ The shot sheet and transcript are in the form the reference study used (`series/
 | Cover art at 2K | 6 credits a take, usually 24 for the pair |
 | Speech recognition for checking lines | free |
 
-The example film (152 seconds, 15 shots) is about 3,950 credits at 720p with 30% re-takes. Prices change: `film.py budget` is the number to quote, and `jimeng-novel credit estimate` is the service's own.
+The example film (152 seconds, 15 shots) is about 3,950 credits at 720p with 30% re-takes, the rate of its day; new films are priced at 55%, what films A to C of the 2026-12 study needed. Prices change: `film.py budget` is the number to quote, and `jimeng-novel credit estimate` is the service's own.
 
 ## 7. The second engine: MiniMax H3 on a rented GPU
 

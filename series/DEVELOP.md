@@ -36,7 +36,7 @@ Send the owner **one** message with every open question, each with 2 to 4 option
 |---|---|---|---|
 | 1 | 方向 | Only when the idea is vague: three direction cards, each a name, a one-line selling point and three tags | the idea has a premise |
 | 2 | 基调 | 爽燃逆袭 / 轻喜 / 温情 / 悬疑（pick from what fits the idea） | the idea implies it |
-| 3 | 受众与平台 | 抖音、快手竖屏，18-40 岁，泛人群 / 女性向 / 男性向 | stated |
+| 3 | 受众与平台 | 抖音、快手横屏 16:9，18-40 岁，泛人群 / 女性向 / 男性向 | stated |
 | 4 | 集数 × 单集时长 | see the table below; recommend from the idea's size | stated |
 | 5 | 年代与地点 | the most natural reading of the idea / one alternative | the idea fixes it |
 | 6 | 主人公 | 男 / 女; age; where he starts (the lower, the better the turn) | stated |

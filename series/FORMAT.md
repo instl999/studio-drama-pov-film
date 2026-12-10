@@ -30,7 +30,7 @@ Learned from 60 reference shorts, frame by frame (`series/REFS.md`, 2026-12-06).
 **Story structure** (also in `DEVELOP.md`)
 - **A payoff by 15 s, then one at least every 20 s** (`check`). Mark each shot where something visibly turns with `"payoff": "<what turns>"`, for example a crowd bowing, a contract signed or a car arriving.
 - The viewer knows who I am and what is at stake inside 6 s. The public win comes early and the private return (a parent, an old friend) later. The ending calls back to the opening.
-- **60 to 110 s in all** (`check`), aiming at 75 to 90.
+- **60 to 110 s in all** (`check`), aiming at 75 to 90. That is the cut's length: the edit then trims the silence around every line, so a plan near 60 s comes out under it. `check` fails a plan whose unmarked silent end stages alone take it under 60, and otherwise says how much it is sure to trim.
 
 **Shots and pace**
 - **Shots of 4 to 15 s** (`check`), about 6 to 9 on average. **At least three shots start in the first 15 s** (`check`), and inserts of a hand or prop may be short.
@@ -156,7 +156,7 @@ The beat the story turns on plays as one continuous shot of 2 s or more that the
 
 ### The turn stays on screen
 
-The moment the story flips (the reveal, the reversal) stays in view long enough to read. In film C of the 2026-12-07 test the call that turns the story got a 1 s stage and then a cut. In the 60 references the time from the turn to the next cut runs a median 4.5 s, p25 1.9 s; they talk straight through the turn (a median 0.5 s before the next line), so what they hold is the picture, not a silence. Measurements: `~/first-pov-study/turnbeat/`.
+The moment the story flips (the reveal, the reversal) stays in view long enough to read. In film C of the 2026-12-07 test the call that turns the story got a 1 s stage and then a cut. In the 60 references the time from the turn to the next cut runs a median 4.5 s, p25 1.9 s; they talk straight through the turn (a median 0.5 s before the next line), so what they hold is the picture, not a silence. (Measured on 59 turns marked by two blind agents in the reference films; the working files are on the machine that made the study, not in this repository.)
 
 - **Mark the turn shot** with `"turn"`, one line saying what flips, and `"turn": true` on its stage if it is not the shot's first. A film has one turn; it can be the climax shot or come before it.
 - **Keep 2 s or more from the turn's stage to the shot's end** as the edit plays it: up to a `cut`'s out-point, and with a silent last stage trimmed to 1.5 s unless it is marked `"silent": "payoff"` or the shot says `"hold"`.
@@ -195,7 +195,7 @@ Every shot runs 5 seconds or longer, about 10 on average, and the camera moves f
 - **Follow exits**: watch them go, then take a step after them or turn to what is left.
 - **Never a locked-off frame.** Even a held look has a slow drift.
 
-`film.py check` refuses a shot that is not a whole number of seconds from 5 to 30 and prints the shortest, the longest and the average.
+`film.py check` refuses a shot that is not a whole number of seconds from 5 to 30 (4 to 15 in a 16:9 film, section 1a) and prints the shortest, the longest and the average.
 
 ### Light and height
 
@@ -268,7 +268,7 @@ The owner's script, the owner's money and the owner's sign-off are not the agent
 
 ## 8. Making a film
 
-The aim: a rough script goes in and a finished video comes out, with two stops for the owner. Work is done with the `jimeng-drama` skill and the `jimeng-novel` command; follow that skill's own references at each step. `dreamina-canvas` is also installed but is not used for this series: clips made outside `jimeng-novel` do not land on the project's canvas or in its price quotes.
+The aim: a rough script goes in and a finished video comes out, with two stops for the owner. Work is done with the `jimeng-novel` command, through `film.py`. The `jimeng-drama` skill installed with it is general short-drama advice (vertical, many episodes); what this series takes from its references is already written into this file, so nothing up to Stop 1 needs it, and where the two disagree this file wins. `dreamina-canvas` is also installed but is not used for this series: clips made outside `jimeng-novel` do not land on the project's canvas or in its price quotes.
 
 ### One file, one runner
 
@@ -303,13 +303,13 @@ What the sign-off covers: the shots in their order, each with its length, its li
 
 | `finish` | Route | Credits a second |
 |---|---|---|
-| `720p` (default) | `Seedance_2.5` at 720p, every shot generated straight at 720p; no 480p pass first, because a 720p clip is a fresh take whatever was drafted before | 20 |
+| `720p` (a film.json with no `"finish"`) | `Seedance_2.5` at 720p, every shot generated straight at 720p; no 480p pass first, because a 720p clip is a fresh take whatever was drafted before | 20 |
 | `sample` | `Seedance_2.5_draft` at 480p, enlarged in the edit. The first film was finished this way | 9 (14 with a reference video) |
 | `1080p` | 480p drafts, then `jimeng-novel node finalize` on each approved draft. The export inherits the draft exactly and costs as much as generating 1080p directly. The runner prices this route but does not run the export; it is done by hand, within 7 days of the draft | 9 + 64 |
 | `720p_up` (new films) | `Seedance_2.5` at 720p, as `720p`; once a shot has passed its look-through, `film.py upscale` enlarges that take to 1080p with Jimeng's fast upscaler and `compose --final` uses the 1080p takes. Failed takes are never upscaled. 1920×1080 is exactly the 16:9 canvas | 20, plus about 1 once per passed shot |
 | `sample_up` | `Seedance_2.5_draft` at 480p; once a shot has passed its look-through, `film.py upscale` enlarges that take to 1080p with Jimeng's fast upscaler (`jimeng-novel upscale --to 1080p --mode fast`), and `compose --final` uses the 1080p takes. Failed takes are never upscaled. Used for a whole 16:9 film outside this series (2026-11-23), not yet on a film of this series: the draft model is lighter than the full one, so compare one shot against 720p on a pilot before choosing it for a run | 9, plus about 1 once per passed shot |
 
-Images are 4 credits each (Seedream 5.5). `budget` adds 30% for re-rolls (`reroll_rate`). `"budget"` in `film.json` is the cap in credits; with no cap set, nothing is generated. Always price the whole job first: on the first film the 1080p export was quoted only after the drafts were made, and turned out to cost five times the drafts.
+Images are 4 credits each (Seedream 5.5). `budget` adds 55% for re-rolls (`reroll_rate`, what `intake` writes; the example's 30% is the older rate). `"budget"` in `film.json` is the cap in credits; with no cap set, nothing is generated. Always price the whole job first: on the first film the 1080p export was quoted only after the drafts were made, and turned out to cost five times the drafts.
 
 The full model takes an audio reference. If `lead_voice_sample` is set in `film.json`, every 720p shot in which I speak takes it as a reference for my voice. It is off unless set, and not yet tried on a real shot: on the first film my voice held steady across all scenes from its written description alone, so add the recording only if the pitch check shows drift.
 
@@ -427,7 +427,7 @@ Together they must reach 3,000 characters, and the shot's own layer at least 2,0
 
 ### A place is drawn from where I stand
 
-The first image of a place (`master`) is upright, 9:16, seen from the spot and height my eyes are at in the scene, and every other view of the place is derived from it. On the first film the masters were wide establishing views, and the upright view of the mall kept facing the building through three tries because the master outweighed the words.
+The first image of a place (`master`) is in the film's aspect (landscape 16:9; upright 9:16 in a vertical film), seen from the spot and height my eyes are at in the scene, and every other view of the place is derived from it. On the first film the masters were wide establishing views, and the upright view of the mall kept facing the building through three tries because the master outweighed the words.
 
 ### Covers
 
@@ -461,7 +461,7 @@ The first image of a place (`master`) is upright, 9:16, seen from the spot and h
 
 ### Shot recipe: writing a shot
 
-Where this comes from: the drama skill's own references, which win wherever sources disagree, and what the first film showed.
+Where this comes from: the drama skill's own references, what the first film showed, and the blind tests of 2026-12. Where they disagree, this recipe wins.
 
 0. **The shot file comes first and every shot is written out in full. This is a hard requirement.** `shots/E01.md` is sent to the owner before anything is generated.
    - **The length floor, stated once:** (a) a shot's whole prompt, meaning the place block plus the shot's own layer, is at least 3,000 Chinese characters; (b) the shot's own layer (`setup`, `track`, `stages`, `ending`) is at least 2,000 of them, so a long place block cannot carry a thin shot; (c) a place whose image is still to be made has at least 3,000 in `block` plus `detail`. On the H3 engine (a) is 8,000 and (b) is 5,334. `film.py check` counts all three.
@@ -574,15 +574,15 @@ When a clip fails, change only the layer that failed (the camera, the acting, th
 
 - [ ] Is every scene of the script there, in order, with every line as written?
 - [ ] Am I never seen, and does each scene open on my hands or a move before a face?
-- [ ] Is every shot 5 seconds or longer, the average near 10, and is the camera moving in each one?
+- [ ] Is every shot 5 seconds or longer, the average near 10 (16:9: 4 to 15 s, an average of 6 to 9), and is the camera moving in each one?
 - [ ] Is there something new to look at every 9 to 12 seconds?
 - [ ] Does each cut land on something that happens in the frame, onto a visibly different frame?
 - [ ] Do my cuff and wrist match the era of the scene?
 - [ ] Does each person keep their garment, their face and their side of me across shots?
-- [ ] Is every spoken line a subtitle on the strip, and every narration line text only, never over a subtitle?
+- [ ] Is every spoken line a subtitle (on the strip in a vertical film; no strip in 16:9), and every narration line text only, never over a subtitle?
 - [ ] Is each narration line smaller than what the picture shows, and is every one of them worth keeping?
-- [ ] Is the premise gone after 7 seconds, each date line up for 4, and the notice there throughout?
-- [ ] Is there no music, and no sound from anyone who is not in the scene?
+- [ ] Is the premise gone after 7 seconds (3 in 16:9), each date line up for 4 (3 in 16:9), and the notice there throughout?
+- [ ] Is there no music in the clips (16:9: only the bed, 10 dB under every line, per the sound report), and no sound from anyone who is not in the scene?
 - [ ] Is every number on screen sourced?
 
 Tell the owner what is still wrong in the cut you hand over. A short list of known flaws is part of the delivery.
@@ -591,8 +591,8 @@ Tell the owner what is still wrong in the cut you hand over. A short list of kno
 
 | Item | State |
 |---|---|
-| H3: a whole film | Two test clips made; no film has gone through `film.py draft --run` on the H3 engine yet. Open: whether the 4-step turbo is good enough, whether a cheaper 32 GB card has the memory for 10-second clips, the commercial licence |
-| The 720p Jimeng route on real shots | Priced and wired into the runner and the default, but the first film was finished from 480p samples, so no shot has yet been generated at 720p through `film.py draft --run`. The first shot of the next film is the test |
+| H3: a whole film | One whole episode made on H3 (section 8, "The first whole episode on H3", 2026-11-14). Open: whether the 4-step turbo is good enough, whether a cheaper 32 GB card has the memory for 10-second clips, the commercial licence |
+| The 720p Jimeng route on real shots | Used: the 2026-12 study's films were generated at 720p through `film.py draft --run`, and film C's takes upscaled with `film.py upscale` (Jimeng's upscale became members-only partway through) |
 | A recording as my voice reference | Supported on the 720p route by setting `lead_voice_sample`; off by default and untried. The written description alone held on the first film |
 | The 1080p route | Priced by `budget`; the export step (`jimeng-novel node finalize` on each approved draft) is not automated |
 | The `sample_up` route | Wired (`film.py upscale`); the upscaler was used on a whole film outside this series, not yet on one of this series |
