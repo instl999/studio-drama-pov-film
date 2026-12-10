@@ -853,6 +853,26 @@ def framing(sh):
     return (find(end, SIZES) or find(cam, SIZES, last=True), find(end, ANGLES) or find(cam, ANGLES, last=True))
 
 
+ONE_ANGLE_SHARE, ONE_ANGLE_MIN = 0.7, 6      # one angle in 70% of the shots that state one, when 6 or more do
+ANGLE_WORDS = {"down": "look down (俯视)", "up": "look up (仰视)", "level": "look level (平视)"}
+
+
+def one_angle(film):
+    """-> (angle, [ids], stated) when one camera angle covers ONE_ANGLE_SHARE or more of the shots that state one
+    (framing(), the ending or the camera line), with ONE_ANGLE_MIN or more stating one; else None. Inserts are left out.
+    The 2026-12-09 rehearsal got past the same-framing run by alternating close and medium while 7 of its 8 shots
+    looked down ("all head turns from one spot"); film C used three angles, 5 of 10 level at most, and won shot design
+    6/6; film B 8 of 14 level."""
+    by = {}
+    for _, sh, _ in film.shots():
+        angle = None if is_insert(sh) else framing(sh)[1]
+        if angle:
+            by.setdefault(angle, []).append(sh["id"])
+    stated = sum(len(v) for v in by.values())
+    angle, ids = max(by.items(), key=lambda kv: len(kv[1])) if by else (None, [])
+    return (angle, ids, stated) if stated >= ONE_ANGLE_MIN and len(ids) >= ONE_ANGLE_SHARE * stated else None
+
+
 def same_framing(film):
     """-> ([(first id, last id, size, angle, count)] for runs of SAME_FRAMING_RUN or more shots in a row on one size
     class and angle, [ids that name no size or angle]). A shot that does not say breaks a run."""
@@ -1186,6 +1206,12 @@ def study_checks(film):
     for a, b, size, angle, count in runs:
         print("warning: %s to %s, %d shots in a row, settle on the same framing (%s, %s); change the size or the angle of "
               "one in the middle (film B's #4-#9 read as one shot)" % (a, b, count, size, angle))
+    same = one_angle(film)
+    if same:
+        angle, ids, stated = same
+        print("warning: %d of %d shots %s (%s); change the angle of some of them: one angle throughout reads as one "
+              "shot repeated, however the sizes alternate (film C used three angles, and won shot design 6/6)"
+              % (len(ids), stated, ANGLE_WORDS.get(angle, angle), "、".join(ids)))
     if unsaid:
         print("note: %s name%s no shot size or angle in the ending or the camera line (特写/近景/中景/全景, 平视/俯视/仰视); "
               "the variety check cannot see %s" % ("、".join(unsaid), "s" if len(unsaid) == 1 else "", "it" if len(unsaid) == 1 else "them"))

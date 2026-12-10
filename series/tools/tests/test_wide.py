@@ -230,6 +230,24 @@ check("qc records each stage's action count beside the look-through verdict (rul
       str(qc_checks))
 
 
+def angled(n_down):                                    # the first n_down shots end looking down, the rest level
+    d = json.loads(json.dumps(film))
+    k = 0
+    for sc in d["scenes"]:
+        for sh in sc["shots"]:
+            sh["ending"] = "最后一帧停在村长的笑脸上，%s。" % ("近景，俯视" if k < n_down else ("中景，平视" if k % 2 else "全景，平视"))
+            k += 1
+    save(os.path.join(proj, "film.json"), d)
+    return run("check", proj)[1]
+
+
+all_down, mostly_down = angled(7), angled(6)
+check("one camera angle in 70% or more of the shots is warned (the rehearsal: 7 of 8 looking down); 6 of 9 is not",
+      "warning: 7 of 9 shots look down" in all_down and "shots look down" not in mostly_down,
+      all_down[-500:] + mostly_down[-300:])
+save(os.path.join(proj, "film.json"), film)
+
+
 def body_check(text):
     d = json.loads(json.dumps(film))
     d["scenes"][0]["shots"][2]["stages"][0]["text"] = text + d["scenes"][0]["shots"][2]["stages"][0]["text"]

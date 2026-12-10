@@ -104,9 +104,9 @@ The first three seconds: my hand does the thing that cannot be undone and someon
 
 **A cold open never replays.** A film may open on a moment taken out of order, but that footage does not come back later in the cut: a replay reads as the video restarting, and it shows any drift in a face twice (DEVELOP.md section 6, "A cold open never replays"). `film.py check` refuses two shots that play the same take (`take`), and `script-check` refuses an exchange of two lines heard in two scenes.
 
-### Something new every ten seconds
+### Something new to look at, on the payoff clock
 
-A new place, person or thing to look at every 9 to 12 seconds. A shot that runs 15 seconds needs a second thing to look at inside it: a prop changing hands, someone in the background, a turn to another part of the room.
+A visible payoff by 15 s, then at least every 20 s (`film.py check`, the 16:9 rule; section 1a). This used to read "something new every 9 to 12 seconds", which nothing checked and which would have failed film C: its longest gap between payoffs was 16 s (13 to 29 s), and it won "keep watching" in all six blind runs (2026-12-09). Between payoffs, a new place, person or thing to look at still helps. A shot that runs 15 seconds needs a second thing to look at inside it: a prop changing hands, someone in the background, a turn to another part of the room.
 
 ### Echoes
 
@@ -575,7 +575,7 @@ When a clip fails, change only the layer that failed (the camera, the acting, th
 - [ ] Is every scene of the script there, in order, with every line as written?
 - [ ] Am I never seen, and does each scene open on my hands or a move before a face?
 - [ ] Is every shot 5 seconds or longer, the average near 10 (16:9: 4 to 15 s, an average of 6 to 9), and is the camera moving in each one?
-- [ ] Is there something new to look at every 9 to 12 seconds?
+- [ ] Does a visible payoff land by 15 s and then at least every 20 s (`check` holds the plan to it; look for it in the cut)?
 - [ ] Does each cut land on something that happens in the frame, onto a visibly different frame?
 - [ ] Do my cuff and wrist match the era of the scene?
 - [ ] Does each person keep their garment, their face and their side of me across shots?
