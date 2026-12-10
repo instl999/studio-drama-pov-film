@@ -154,6 +154,14 @@ The beat the story turns on plays as one continuous shot of 2 s or more that the
 - **Cut around it, not through it.** A `cut` on the climax shot keeps the beat's stretch of the take whole in one piece, and keeps every piece 1 s or longer.
 - `film.py check` warns on each of these at plan time, and notes a film with payoffs but no climax marked.
 
+### The turn stays on screen
+
+The moment the story flips (the reveal, the reversal) stays in view long enough to read. In film C of the 2026-12-07 test the call that turns the story got a 1 s stage and then a cut. In the 60 references the time from the turn to the next cut runs a median 4.5 s, p25 1.9 s; they talk straight through the turn (a median 0.5 s before the next line), so what they hold is the picture, not a silence. Measurements: `~/first-pov-study/turnbeat/`.
+
+- **Mark the turn shot** with `"turn"`, one line saying what flips, and `"turn": true` on its stage if it is not the shot's first. A film has one turn; it can be the climax shot or come before it.
+- **Keep 2 s or more from the turn's stage to the shot's end** as the edit plays it: up to a `cut`'s out-point, and with a silent last stage trimmed to 1.5 s unless it is marked `"silent": "payoff"` or the shot says `"hold"`.
+- `film.py check` stops on a plan with no shot marked `"turn"`, and on a turn under 2 s in a shot not yet made (a made take is warned).
+
 ### Something new in every shot's framing
 
 Three shots in a row that settle on the same size class (close, medium, wide) and the same angle (level, down, up) read as one shot. Film B's #4–#9 (the crowd, the swordsman centred, my fist and the lamp lower right, all level and medium) did. Change the size or the angle of one in the middle: an insert close on the prop, a wide from the step above. `film.py check` warns at plan time, reading the framing from each shot's `ending`, else the last size and angle word of its `camera`; it notes a shot that names neither, which it cannot see. The words it reads:

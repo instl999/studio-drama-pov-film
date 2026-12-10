@@ -86,6 +86,8 @@ def shot(i):
         sh["stages"][0]["silent"] = "hook"
     if i in PAYOFF:
         sh["payoff"] = PAYOFF[i]
+    if i == 5:                                          # the turn: the shot where the story flips
+        sh["turn"] = "合同签下，村长认出了我"
     return sh
 
 
@@ -153,6 +155,35 @@ variant(lambda d: [st.update(text=st["text"].replace("握住我的手", "看着�
         "no physical interaction", "a scene with no physical interaction fails")
 variant(lambda d: d["scenes"][0]["shots"][1].pop("payoff"), "the first payoff (S04) starts at 16 s", "a first payoff after 15 s fails")
 variant(lambda d: [d["scenes"][2]["shots"][0].pop("payoff")], "between the payoffs", "more than 20 s between payoffs fails")
+variant(lambda d: d["scenes"][2]["shots"][0].pop("turn"), "no shot is marked \"turn\"", "a plan that names no turn fails")
+
+
+def turned(stages, **more):                             # S06 (9 s) with these stages, its turn on the last
+    d = json.loads(json.dumps(film))
+    sh = d["scenes"][2]["shots"][0]
+    sh["stages"] = [dict(st) for st in stages]
+    sh["stages"][-1]["turn"] = True
+    sh.update(more)
+    return d
+
+
+SAY = film["scenes"][2]["shots"][0]["stages"]
+QUIET = {"text": "我的右手把合同推回桌上，村长看着合同上的名字，愣住了"}
+variant(lambda d: d.update(turned([dict(SAY[0], seconds=4), dict(SAY[1], seconds=4), dict(QUIET, seconds=1)])),
+        "S06 stage 3, the turn, stays on screen 1.0 s", "a turn on a 1 s stage before the cut fails (film C's S07)")
+variant(lambda d: d.update(turned([dict(SAY[0], seconds=4), dict(SAY[1], seconds=3), dict(QUIET, seconds=2)])),
+        "stays on screen 1.5 s", "a 2 s silent last stage the edit trims to 1.5 s fails")
+variant(lambda d: d.update(turned([dict(SAY[0], seconds=4), dict(SAY[1], seconds=5)], cut=[0, 5.5], cut_why="a fault")),
+        "stays on screen 1.5 s", "a cut that leaves the turn under 2 s fails")
+for name, plan in (("marked \"silent\": \"payoff\"", turned([dict(SAY[0], seconds=4), dict(SAY[1], seconds=3), dict(QUIET, seconds=2, silent="payoff")])),
+                   ("spoken, 2 s", turned([dict(SAY[0], seconds=7), dict(SAY[1], seconds=2)])),
+                   ("a 1 s stage with 4 s after it", turned([dict(SAY[0], seconds=4), dict(QUIET, seconds=1), dict(SAY[1], seconds=4)]))):
+    if name.startswith("a 1 s"):                        # the turn on the middle stage
+        plan["scenes"][2]["shots"][0]["stages"][1]["turn"] = True
+        plan["scenes"][2]["shots"][0]["stages"][2].pop("turn")
+    save(os.path.join(proj, "film.json"), plan)
+    rc, out = run("check", proj)
+    check("a turn kept on screen 2 s or more passes (%s)" % name, rc == 0 and "stays on screen" not in out, out[-600:])
 variant(lambda d: d["scenes"][3]["shots"][1].update(seconds=16, stages=[{"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][0]["text"]},
                                                                          {"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][1]["text"]}]),
         "from 4 to 15", "a 16 s shot fails in 16:9")

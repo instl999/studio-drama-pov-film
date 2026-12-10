@@ -114,6 +114,11 @@ SAME_FRAMING_RUN = 3                        # this many shots in a row on one si
 # The climax as one readable beat (film B's last judges, every one: the lamp stopping the blade came out as three
 # fragments of 1.2, 0.8 and 0.5 s, because the edit kept the lunge and the frost and cut the stop between them).
 CLIMAX_MIN = 2.0                            # seconds of one continuous stage the climax gets, kept whole by the cut
+# The turn stays on screen (film C, 2026-12-07: the call that turns the story got a 1 s stage, then a cut). In the 60
+# references the time from the turn to the next cut runs p25 1.9 s, median 4.5 s (59 marked; the 32 clearest p25 1.7 s),
+# and its shot p25 4.4 s, median 7.4 s: they keep it in view, though they talk straight through it (no silent beat:
+# median 0.5 s to the next line). Stages are whole seconds, so 2 s. ~/first-pov-study/turnbeat/
+TURN_SHOW_MIN = 2.0
 FRAGMENT = 1.0                              # a piece of the climax shot shorter than this reads as a fragment
 HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指尖|手)|(?:左手|右手|双手|手掌|手指|指尖)(?!机)|我(?:伸手|抬手|用手|把手|握|攥|捏|摸|按|推|拉|接过|递|拍|扶|捧|拿|抓|翻|掀|拧|敲|拎|撕|签)")
 # a person's distance from the lens, as a shot writes it: 离镜头约八十公分, 离镜头不到一米, 离镜头约零点六米, 离镜头约半米
@@ -891,6 +896,41 @@ def climax_faults(film):
     return sh["id"], out
 
 
+def turn_faults(film):
+    """-> (turn shot id or None, [(fault, made)]). The turn is the shot marked "turn" (one line saying what flips); its
+    moment is the stage marked "turn": true, else the shot's first stage. From that stage's start to the shot's end as
+    the edit plays it (a cut's out-point; a silent last stage the edit trims to SILENT_STAGE_MAX s unless it is marked
+    "silent": "payoff" or the shot says "hold") the turn stays on screen TURN_SHOW_MIN s or more. made: the shot's take
+    exists, so the fault can only be warned."""
+    marked = [sh for _, sh, _ in film.shots() if sh.get("turn")]
+    if not marked:
+        return None, [("no shot is marked \"turn\": mark the shot where the story flips (the reveal, the reversal), one line "
+                       "saying what flips, and \"turn\": true on its stage if it is not the first", False)]
+    sh, out = marked[0], []
+    made = film.shot_state(sh["id"])["status"] in ("drafted", "accepted")
+    if len(marked) > 1:
+        out.append(("%s are all marked \"turn\"; a film has one turn" % "、".join(x["id"] for x in marked), False))
+    stages = sh.get("stages") or []
+    if not stages:
+        return sh["id"], out
+    k = next((i for i, st in enumerate(stages) if st.get("turn") is True), 0)
+    start, end = sum(st["seconds"] for st in stages[:k]), float(sh["seconds"])
+    last = stages[-1]
+    trimmed = sh.get("hold", "") not in ("tail", "both") and last.get("silent") not in SILENT_MARKS
+    if trimmed and not SPEECH.search(last.get("text", "")):
+        end -= max(0, last["seconds"] - SILENT_STAGE_MAX)
+    pieces = cut_pieces(sh)
+    if pieces and pieces[-1][1] is not None:
+        end = min(end, pieces[-1][1])
+    shown = end - start
+    if shown < TURN_SHOW_MIN:
+        out.append(("%s stage %d, the turn, stays on screen %.1f s to the cut; give it %.0f s or more from its start to the "
+                    "shot's end (a longer stage, a stage after it, or a silent last stage marked \"silent\": \"payoff\" "
+                    "so the edit keeps it). Film C's turn got 1 s; the references keep it a median 4.5 s"
+                    % (sh["id"], k + 1, max(shown, 0), TURN_SHOW_MIN), made))
+    return sh["id"], out
+
+
 def silent_stages(sh):
     """-> [(stage number from 1, seconds, mark)] for every stage of a shot with no line spoken in it."""
     return [(k + 1, st.get("seconds", 0), st.get("silent")) for k, st in enumerate(sh.get("stages") or [])
@@ -1062,6 +1102,12 @@ def study_checks(film):
     for fault in faults:
         print("warning: %s (film B: the lamp stopping the blade came out as three fragments under 1.3 s, and every "
               "judge's first note was that the climax could not be read)" % fault)
+    for fault, made in turn_faults(film)[1]:
+        if made:
+            print("warning: %s (its take is made: re-plan it only with a re-take)" % fault)
+        else:
+            print(fault)
+            rc = 1
     if climax is None and any(sh.get("payoff") for _, sh, _ in film.shots()):
         print("note: no shot is marked \"climax\"; mark the one where the story turns most, so check can hold its beat "
               "to %.0f s or more of one readable shot" % CLIMAX_MIN)
