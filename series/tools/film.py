@@ -901,18 +901,24 @@ def climax_faults(film):
     return sh["id"], out
 
 
+def hook_shot(film):
+    """-> the id of the film's first shot, the hook: the first that is not an insert (an insert plays over a host
+    that comes before it, so a film cannot open on one). Its head is kept unless it says "hold": "tail" or "none"."""
+    return next((sh["id"] for _, sh, _ in film.shots() if not is_insert(sh)), None)
+
+
 def silent_trims(film):
     """-> seconds the edit is sure to cut: every end stage with no line, not marked "silent" and not held, keeps
     SILENT_STAGE_MAX s (the film's first shot keeps its head). The silence around each spoken line is cut too, but how
     much is known only from the take."""
-    cut, n = 0.0, 0
+    cut, hook = 0.0, hook_shot(film)
     for sc, sh, _ in film.shots():
         if is_insert(sh):
             continue
-        stages, n = sh.get("stages") or [], n + 1
+        stages = sh.get("stages") or []
         if not stages or not film.subtitle_parts(sh):
             continue
-        hold = sh.get("hold", "head" if n == 1 else "")
+        hold = sh.get("hold", "head" if sh["id"] == hook else "")
         ends = [(stages[0], hold not in ("head", "both"))]
         if len(stages) > 1:
             ends.append((stages[-1], hold not in ("tail", "both")))
@@ -946,15 +952,14 @@ def open_trims(film):
     """-> [(shot id, seconds of stage 1)] for every shot that opens a scene (the film's first excepted: it keeps its head)
     whose first stage has no line, is not marked "silent", and whose shot says no "hold": the edit will cut that picture
     to SILENT_STAGE_MAX s."""
-    out, first = [], True
+    out, hook = [], hook_shot(film)
     for sc, sh, n in film.shots():
         if is_insert(sh):
             continue
         stages = sh.get("stages") or []
-        if n == 0 and not first and stages and "hold" not in sh and not SPEECH.search(stages[0].get("text", "")) \
+        if n == 0 and sh["id"] != hook and stages and "hold" not in sh and not SPEECH.search(stages[0].get("text", "")) \
                 and stages[0].get("silent") not in SILENT_MARKS and stages[0].get("seconds", 0) > SILENT_STAGE_MAX:
             out.append((sh["id"], stages[0]["seconds"]))
-        first = False
     return out
 
 
@@ -2053,7 +2058,7 @@ def trim_rule(film, shots, i):
     stages = sh.get("stages") or []
     spoken = [bool(SPEECH.search(st["text"])) for st in stages]
     marked = [st.get("silent") in SILENT_MARKS for st in stages]
-    hold = sh.get("hold", "head" if i == 0 else "")       # the film's first shot is the hook: its head is kept
+    hold = sh.get("hold", "head" if sh["id"] == hook_shot(film) else "")     # the hook keeps its head
     head = hold not in ("head", "both") and (not stages or spoken[0] or not marked[0])
     tail = hold not in ("tail", "both") and (not stages or spoken[-1] or not marked[-1])
     if not (head or tail):

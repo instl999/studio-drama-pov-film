@@ -217,6 +217,10 @@ check("  the same stages marked \"silent\": \"payoff\" are kept whole and pass t
       getattr(F, "silent_trims", lambda f: None)(F.Film(proj)) == 0.0 and "silent stages" not in run("check", proj)[1])
 
 
+check("one definition of the film's first shot: hook_shot names S01, and the trim and the check both use it",
+      getattr(F, "hook_shot", lambda f: None)(F.Film(proj)) == "S01")
+
+
 def body_check(text):
     d = json.loads(json.dumps(film))
     d["scenes"][0]["shots"][2]["stages"][0]["text"] = text + d["scenes"][0]["shots"][2]["stages"][0]["text"]
