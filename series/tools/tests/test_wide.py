@@ -184,6 +184,21 @@ for name, plan in (("marked \"silent\": \"payoff\"", turned([dict(SAY[0], second
     save(os.path.join(proj, "film.json"), plan)
     rc, out = run("check", proj)
     check("a turn kept on screen 2 s or more passes (%s)" % name, rc == 0 and "stays on screen" not in out, out[-600:])
+def opens_quiet(hold=None):                            # S04 opens scene P02 on 4 s of picture before its first line
+    d = json.loads(json.dumps(film))
+    sh = d["scenes"][1]["shots"][0]
+    sh["stages"][0]["text"] = "我的右手推开院门，门轴吱呀一声，村长站在院子里转过身来，看着镜头，手里还拿着那本旧本子"
+    sh["lines"] = sh["lines"][1:]
+    if hold:
+        sh["hold"] = hold
+    save(os.path.join(proj, "film.json"), d)
+    return run("check", proj)[1]
+
+
+quiet_open, quiet_held = opens_quiet(), opens_quiet("head")
+check("a shot that opens a scene on 4 s of picture with no line and no hold is warned; \"hold\": \"head\" clears it",
+      "warning: S04 opens its scene on 4 s of picture" in quiet_open and "opens its scene" not in quiet_held
+      and "S01 opens its scene" not in quiet_open, quiet_open[-700:] + quiet_held[-300:])
 variant(lambda d: d["scenes"][3]["shots"][1].update(seconds=16, stages=[{"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][0]["text"]},
                                                                          {"seconds": 8, "text": d["scenes"][3]["shots"][1]["stages"][1]["text"]}]),
         "from 4 to 15", "a 16 s shot fails in 16:9")
@@ -390,7 +405,20 @@ check("only the scene whose date changes comes in on a dissolve (the match scene
       [n for n, it in enumerate(items) if it.get("into") == "dissolve"] == [5], str([it.get("into") for it in items]))
 trims = [it.get("trim") for it in items]
 check("silent heads and tails are trimmed to 0.4 s around the words",
-      trims[0] is not None and abs(trims[0][0] - 1.1) < 0.05 and abs(trims[0][1] - (speech["S01"][-1][1] + 0.4)) < 0.15, str(trims[0]))
+      trims[1] is not None and abs(trims[1][0] - 1.1) < 0.05 and abs(trims[1][1] - (speech["S02"][-1][1] + 0.4)) < 0.15, str(trims[1]))
+check("the film's first shot keeps its head (the hook), and its tail is trimmed (film C's broken glass)",
+      trims[0] is not None and trims[0][0] == 0.0 and abs(trims[0][1] - (speech["S01"][-1][1] + 0.4)) < 0.15, str(trims[0]))
+saved = load(os.path.join(proj, "film.json"))
+opt_out = json.loads(json.dumps(saved))
+opt_out["scenes"][0]["shots"][0]["hold"] = "none"
+save(os.path.join(proj, "film.json"), opt_out)
+f_none = F.Film(proj)
+rule = F.trim_rule(f_none, [x for x in f_none.shots() if not F.is_insert(x[1])], 0)
+save(os.path.join(proj, "film.json"), saved)
+f_kept = F.Film(proj)
+kept = F.trim_rule(f_kept, [x for x in f_kept.shots() if not F.is_insert(x[1])], 0)
+check("  \"hold\": \"none\" lets the first shot's head be trimmed like any other",
+      rule and rule["head"] is True and kept and kept["head"] is False, "%s / %s" % (rule, kept))
 check("a shot that opens on silent action marked as the hook keeps its head", trims[4] is not None and trims[4][0] == 0.0, str(trims[4]))
 check("the shot before a dissolve keeps 0.9 s after its last word", trims[4][1] > LENGTHS[4] - 1.8 + 0.85, str(trims[4]))
 expected = sum(int((t[1] - t[0]) * 30 + 0.5) / 30.0 if t else LENGTHS[k] for k, t in enumerate(trims)) - 0.5   # whole frames

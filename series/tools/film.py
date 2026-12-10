@@ -119,6 +119,10 @@ CLIMAX_MIN = 2.0                            # seconds of one continuous stage th
 # and its shot p25 4.4 s, median 7.4 s: they keep it in view, though they talk straight through it (no silent beat:
 # median 0.5 s to the next line). Stages are whole seconds, so 2 s. ~/first-pov-study/turnbeat/
 TURN_SHOW_MIN = 2.0
+# What the edit keeps of a 16:9 shot's silent ends ("hold"). The film's first shot is the hook: it keeps its head unless
+# it says otherwise (film C, 2026-12-09: the broken glass that opens the film was trimmed to 0.4 s before the first word,
+# and two of six blind judges said the plate is never shown).
+HOLDS = ("head", "tail", "both", "none")
 FRAGMENT = 1.0                              # a piece of the climax shot shorter than this reads as a fragment
 HAND = re.compile(r"我的?(?:左手|右手|双手|两只手|手掌|手指|指尖|手)|(?:左手|右手|双手|手掌|手指|指尖)(?!机)|我(?:伸手|抬手|用手|把手|握|攥|捏|摸|按|推|拉|接过|递|拍|扶|捧|拿|抓|翻|掀|拧|敲|拎|撕|签)")
 # a person's distance from the lens, as a shot writes it: 离镜头约八十公分, 离镜头不到一米, 离镜头约零点六米, 离镜头约半米
@@ -310,8 +314,9 @@ class Film:
                 for key in ("payoff", "hands_none"):
                     if key in sh and not (isinstance(sh[key], str) and sh[key].strip()):
                         out.append("%s: \"%s\" is one line saying %s" % (sid, key, "what turns in this shot" if key == "payoff" else "why my hands do nothing"))
-                if "hold" in sh and sh["hold"] not in ("head", "tail", "both"):
-                    out.append("%s: \"hold\" is head, tail or both (the silent picture kept before the first word or after the last)" % sid)
+                if "hold" in sh and sh["hold"] not in HOLDS:
+                    out.append("%s: \"hold\" is head, tail, both or none (the silent picture kept before the first word or after "
+                               "the last; none lets the film's first shot be trimmed too)" % sid)
                 if "cut" in sh:                         # a post-only in/out point on the take, in its own seconds
                     pieces = cut_pieces(sh)
                     num = (int, float)
@@ -896,6 +901,22 @@ def climax_faults(film):
     return sh["id"], out
 
 
+def open_trims(film):
+    """-> [(shot id, seconds of stage 1)] for every shot that opens a scene (the film's first excepted: it keeps its head)
+    whose first stage has no line, is not marked "silent", and whose shot says no "hold": the edit will cut that picture
+    to SILENT_STAGE_MAX s."""
+    out, first = [], True
+    for sc, sh, n in film.shots():
+        if is_insert(sh):
+            continue
+        stages = sh.get("stages") or []
+        if n == 0 and not first and stages and "hold" not in sh and not SPEECH.search(stages[0].get("text", "")) \
+                and stages[0].get("silent") not in SILENT_MARKS and stages[0].get("seconds", 0) > SILENT_STAGE_MAX:
+            out.append((sh["id"], stages[0]["seconds"]))
+        first = False
+    return out
+
+
 def turn_faults(film):
     """-> (turn shot id or None, [(fault, made)]). The turn is the shot marked "turn" (one line saying what flips); its
     moment is the stage marked "turn": true, else the shot's first stage. From that stage's start to the shot's end as
@@ -1102,6 +1123,10 @@ def study_checks(film):
     for fault in faults:
         print("warning: %s (film B: the lamp stopping the blade came out as three fragments under 1.3 s, and every "
               "judge's first note was that the climax could not be read)" % fault)
+    for sid, secs in open_trims(film):
+        print("warning: %s opens its scene on %s s of picture with no line in stage 1, and the edit keeps %.1f s of it before "
+              "the first word; say \"hold\": \"head\" to keep it all, or \"hold\": \"none\" to let it go (film C: the edit "
+              "cut the broken glass that opened the film)" % (sid, secs, SILENT_STAGE_MAX))
     for fault, made in turn_faults(film)[1]:
         if made:
             print("warning: %s (its take is made: re-plan it only with a re-take)" % fault)
@@ -1965,14 +1990,14 @@ def trim_rule(film, shots, i):
     """The silent picture a 16:9 shot loses in the edit: at most TRIM_PAD s is kept before the first word and after
     the last (more where a dissolve overlaps). An end written as silent action (its first or last stage has no spoken
     words) keeps SILENT_STAGE_MAX s, all of it only when that stage is marked "silent": "hook" or "payoff", or the
-    shot says "hold"."""
+    shot says "hold". The film's first shot keeps its head unless it says "hold": "tail" or "none"."""
     sc, sh, n = shots[i]
     if not film.wide or not film.subtitle_parts(sh):
         return None
     stages = sh.get("stages") or []
     spoken = [bool(SPEECH.search(st["text"])) for st in stages]
     marked = [st.get("silent") in SILENT_MARKS for st in stages]
-    hold = sh.get("hold", "")
+    hold = sh.get("hold", "head" if i == 0 else "")       # the film's first shot is the hook: its head is kept
     head = hold not in ("head", "both") and (not stages or spoken[0] or not marked[0])
     tail = hold not in ("tail", "both") and (not stages or spoken[-1] or not marked[-1])
     if not (head or tail):
