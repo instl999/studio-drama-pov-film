@@ -69,7 +69,7 @@ Learned from 60 reference shorts, frame by frame (`series/REFS.md`, 2026-12-06).
 
 **Sound**
 - **A music bed, on by default.** One track per stretch of the film comes from the owner's mood-tagged library ([`instl999/studio-drama-audio-library`](https://github.com/instl999/studio-drama-audio-library); set `FILM_MUSIC_DIR` to its clone). Each stretch names a mood in `"music": {"stretches": [{"from": "S01", "mood": "tense"}, {"from": "S06", "mood": "triumphant"}]}`.
-- The bed sits 14 LU under the voices. It is ducked a further 10 dB under every line and comes up 4 dB under payoff shots. Stretches crossfade over 1 s. `"music": false` turns the bed off. The clips themselves are still generated without music.
+- The bed sits 14 LU under the voices. It is ducked a further 10 dB under every line and comes up 4 dB under payoff shots, but never under a line: a line in a payoff shot is ducked 14 dB, so it nets the same 10 (film C: a soft one-word line in a payoff shot was stepped on). Stretches crossfade over 1 s. `"music": false` turns the bed off. The clips themselves are still generated without music.
 - **Every cut is also written without the bed**, as `<name>.nomusic.mp4`, at the same loudness.
 - **Mixed to −16 LUFS.**
 - **The sound is measured, not judged by ear.** Compose writes `<name>.sound.json` and `check` reports it (`check`):

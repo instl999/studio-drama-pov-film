@@ -435,6 +435,23 @@ check("check reports the measured sound of the latest cut", rc == 0 and "sound o
 print("     (%s)" % sound["summary"])
 
 import compose_episode as ce  # noqa: E402
+
+
+def bed_gain_db(expr, at):
+    """The bed's gain in dB at time `at`, from build_bed's volume expression."""
+    import math
+    value = eval(expr, {"__builtins__": {}}, {"t": at, "clip": lambda x, lo, hi: max(lo, min(hi, x))})
+    return 20 * math.log10(value)
+
+
+FR = ce.FPS
+shape_ep = {"items": [{"offset": 0, "frames": 5 * FR}, {"offset": 5 * FR, "frames": 5 * FR, "lift": True}]}
+shape_ev = [("bar", None, None, int(2.0 * FR), int(3.0 * FR), "主管，"), ("bar", None, None, int(7.0 * FR), int(8.0 * FR), "副总，")]
+shape = getattr(ce, "bed_shape", lambda e, v: None)(shape_ep, shape_ev)
+gains = [bed_gain_db(shape, x) for x in (2.5, 7.5, 6.2)] if shape else []
+check("a line in a payoff shot nets the full 10 dB duck: the lift never reaches a line (film C's 「主管，」 at 6.9 dB)",
+      len(gains) == 3 and abs(gains[0] - ce.DUCK_BED_DB) < 0.1 and abs(gains[1] - ce.DUCK_BED_DB) < 0.1, str(gains))
+check("  the payoff shot's bed is still lifted where nobody speaks", len(gains) == 3 and abs(gains[2] - ce.LIFT_DB) < 0.1, str(gains))
 ce.BED_UNDER_DB, ce.DUCK_BED_DB = -6.0, 0.0                       # a bed louder than the voices, never ducked
 loud_cut = os.path.join(work, "loud.mp4")
 devnull = open(os.devnull, "w")

@@ -112,7 +112,8 @@ MUSIC: "music": [{"file": "track.mp3", "from": 0}, {"file": "other.mp3", "from":
 film, one track per stretch from the item it names to the next stretch (crossfaded over 1 s, looped if
 short). It needs "loudness_lufs". Each track is first brought to one reference loudness; the bed is set
 BED_UNDER_DB below the dialogue's loudness, ducked by DUCK_BED_DB under every subtitle line and lifted by
-LIFT_DB under items marked "lift": true (the payoffs). The film is then written twice: OUT.mp4 with the bed,
+LIFT_DB under items marked "lift": true (the payoffs); a line inside a lifted item is ducked by the lift as well, so
+the lift never reaches a line. The film is then written twice: OUT.mp4 with the bed,
 OUT.nomusic.mp4 without it, both at the same loudness. The sound is measured and written to OUT.sound.json:
 the loudness of both against the target (within 1 LU), whether the bed is there, how far below each line
 the bed sits (a line is stepped on when the bed is less than SPEECH_OVER_BED_DB under it).
@@ -1167,6 +1168,21 @@ def window_terms(windows, depth, fade):
     return terms
 
 
+def bed_shape(episode, events):
+    """The bed's gain over time, as a volume expression in t: ducked DUCK_BED_DB under every subtitle line and lifted
+    LIFT_DB under "lift" items (the payoffs). A line inside a lifted item is ducked LIFT_DB further, so every line nets
+    the same DUCK_BED_DB under the unlifted bed: the lift is for the picture, never for a line (film C, 2026-12-09:
+    a soft 「主管，」 in a payoff shot sat only 6.9 dB over the bed)."""
+    items = episode["items"]
+    lift_windows = [(it["offset"] / float(FPS), (it["offset"] + it["frames"]) / float(FPS)) for it in items if it.get("lift")]
+    lifted = lambda a, b: any(p <= (a + b) / 2.0 <= q for p, q in lift_windows)
+    windows = speech_windows(episode, events)
+    duck = window_terms([w for w in windows if not lifted(*w)], 1 - 10 ** (DUCK_BED_DB / 20.0), 0.12) + \
+        window_terms([w for w in windows if lifted(*w)], 1 - 10 ** ((DUCK_BED_DB - LIFT_DB) / 20.0), 0.12)
+    lift = ["(1+%s*clip((t-%s)/0.8,0,1)*clip((%s-t)/0.8,0,1))" % (num(10 ** (LIFT_DB / 20.0) - 1), num(a), num(b)) for a, b in lift_windows]
+    return "*".join(duck + lift) or "1"
+
+
 def build_bed(ffmpeg, episode, events, bed_path, verbose):
     """Render the music bed alone (PCM), exactly as long as the film: each stretch's track brought to BED_REF_LUFS,
     looped if short, crossfaded into the next, ducked under speech and lifted under "lift" items."""
@@ -1188,10 +1204,7 @@ def build_bed(ffmpeg, episode, events, bed_path, verbose):
                         ",adelay=delays=%dS:all=1" % start if start else "", k))
         labels.append("[b%d]" % k)
         tracks.append({"file": os.path.basename(bed["file"]), "from_s": round(start / float(SR), 2), "loudness": round(loud, 1)})
-    duck = window_terms(speech_windows(episode, events), 1 - 10 ** (DUCK_BED_DB / 20.0), 0.12)
-    lift_windows = [(it["offset"] / float(FPS), (it["offset"] + it["frames"]) / float(FPS)) for it in items if it.get("lift")]
-    lift = ["(1+%s*clip((t-%s)/0.8,0,1)*clip((%s-t)/0.8,0,1))" % (num(10 ** (LIFT_DB / 20.0) - 1), num(a), num(b)) for a, b in lift_windows]
-    shape = "*".join(duck + lift) or "1"
+    shape = bed_shape(episode, events)
     mix = ("%samix=inputs=%d:duration=longest:dropout_transition=0:normalize=0," % ("".join(labels), len(labels))
            if len(labels) > 1 else labels[0])
     graph.append("%sapad=whole_len=%d,atrim=end_sample=%d,asetpts=N/SR/TB,volume='%s':eval=frame[bed]" % (mix, total, total, shape))
