@@ -51,11 +51,17 @@ open(%r, "a").write(" ".join(a) + "\\n")
 if a[:2] == ["resource", "upload"]:
     print('{"status": "ok", "data": {"assetId": "asset%%04d", "type": "image", "status": "ready"}}' %% len(open(%r).readlines()))
 elif a[:1] == ["upscale"]:
-    shutil.copyfile(a[a.index("--video") + 1], a[a.index("--out") + 1])
-    print("超分完成 实扣 6 积分")
+    flag = os.path.join(os.path.dirname(%r), "upscale.from")      # a test can make the service answer with another file
+    src = open(flag).read().strip() if os.path.isfile(flag) else a[a.index("--video") + 1]
+    shutil.copyfile(src, a[a.index("--out") + 1])
+    cached = os.path.isfile(os.path.join(os.path.dirname(%r), "upscale.cached"))
+    if "--json" in a:
+        print('{"status": "success", "data": {"cached": %%s, "credits": {"deducted": %%s}}}' %% ("true" if cached else "false", "null" if cached else 6))
+    else:
+        print("超分完成 实扣 6 积分")
 else:
     print("ok")
-""" % (LOG, LOG))
+""" % (LOG, LOG, LOG, LOG))
 os.chmod(os.path.join(fake, "jimeng-novel"), os.stat(os.path.join(fake, "jimeng-novel")).st_mode | stat.S_IEXEC)
 os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
 
@@ -150,6 +156,37 @@ rc, out = run("upscale", proj, "--run")
 check("a take already upscaled is not paid for again", len([c for c in calls("upscale") if c.startswith("upscale")]) == 1, calls("upscale"))
 rc, out = run("compose", proj, "--final")
 check("the final cut waits until every shot has its 1080p take", rc != 0 and "not upscaled yet" in out and "S02" in out, out)
+# a download that comes back watermarked (film C's S08, fetched while the membership had lapsed) is not used
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import marked  # noqa: E402
+take = os.path.join(proj, "out", "E01", "S01.mp4")
+stamped = marked.stamp(FFMPEG, take, os.path.join(work, "S01.marked.mp4"))
+with open(os.path.join(work, "upscale.from"), "w") as handle:
+    handle.write(stamped)
+os.remove(up)
+spent = json.load(open(os.path.join(proj, ".film", "state.json"), encoding="utf-8"))["spent"]
+rc, out = run("upscale", proj, "--run")
+state = json.load(open(os.path.join(proj, ".film", "state.json"), encoding="utf-8"))
+check("an upscale that comes back with Jimeng's watermark its take lacks is not used, and what it cost is booked",
+      "came back with Jimeng's watermark" in out and not os.path.isfile(up) and state["spent"] == spent + 6
+      and any(".marked." in f for f in os.listdir(os.path.join(proj, "out", "E01", "up", "old"))), out)
+os.remove(os.path.join(work, "upscale.from"))
+open(os.path.join(work, "upscale.cached"), "w").close()
+rc, out = run("upscale", proj, "--run")
+state = json.load(open(os.path.join(proj, ".film", "state.json"), encoding="utf-8"))
+check("  fetched again clean, the lookup (cached) books nothing", os.path.isfile(up) and state["spent"] == spent + 6, out)
+os.remove(os.path.join(work, "upscale.cached"))
+f = F.Film(proj)
+extra = []
+for _, sh, _ in f.shots():
+    dst = F.upscaled_clip(f, sh)
+    if not os.path.isfile(dst):
+        (marked.stamp(FFMPEG, up, dst) if sh["id"] == "S02" else shutil.copyfile(up, dst))
+        extra.append(dst)
+rc, out = run("compose", proj, "--final")
+check("the final cut refuses a watermarked file", rc != 0 and "would carry Jimeng's watermark: S02" in out, out)
+for dst in extra:
+    os.remove(dst)
 
 # ------------------------------------------------------------------ 4. figures on screen, risky payoffs
 d = json.load(open(os.path.join(proj, "film.json"), encoding="utf-8"))

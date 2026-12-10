@@ -11,7 +11,8 @@ Three more files, read when you reach the step that needs them:
 | `series/FORMAT.md` | The craft spec: what the film looks and sounds like, how a shot is written, how a clip is judged | Before writing shots (sections 2 to 5 and "Shot recipe"), before judging clips (section 9) |
 | `series/FILM.md` | Every key of `film.json`, the one file a film is written in | While writing `film.json` |
 | `series/DEVELOP.md` | From an idea to a script: the questions to ask, the setting, the outline, the script format, Stop 0 | When there is no script yet |
-| `examples/nvidia-2001/` | A finished film: its `film.json`, shot list, decision sheet, cover prompts, covers and stills | Whenever you are unsure what good looks like. Start with `examples/nvidia-2001/README.md` |
+| `examples/dangpu-1997/` | **The current 16:9 form**: a plan taken to the first spend that passes `check` with no warning: script, decision sheet, `film.json`, shot list | While writing `DECISIONS.md` and `film.json` (Steps 2 and 3): imitate its shots and its place block |
+| `examples/nvidia-2001/` | A finished film in the older vertical form: its `film.json`, shot list, decision sheet, cover prompts, covers and stills | To see a finished film and its covers. Start with `examples/nvidia-2001/README.md` |
 | `examples/bitcoin-2010-develop/` | An idea taken to an approved-ready script: brief, setting, outline, episode 1 | When developing an idea |
 
 ## 1. What you are making
@@ -22,7 +23,7 @@ Three more files, read when you reach the step that needs them:
 - Something visibly turns (a payoff) by 15 s and then at least every 20 s; my hands do something in every shot.
 - Two covers, 3:4 and 4:3.
 
-Look at `examples/nvidia-2001/stills/` and `examples/nvidia-2001/out/` now so you know the target.
+Look at `examples/nvidia-2001/stills/` and `examples/nvidia-2001/out/` now to see a finished film (it is vertical: the 16:9 frame has the same look, wider). The plan to imitate is `examples/dangpu-1997/`.
 
 ## 2. Rules you never break
 
@@ -32,7 +33,7 @@ The tools enforce most of these and will refuse to continue. Do not work around 
 2. **Stop and wait for the owner.** (0) When you wrote the script from an idea: after the brief, setting, outline and first script, before anything else. (a) After the shot list is written and before anything is generated. (b) After the cut is composed and before it is called finished. Never run `film.py approve` or set `"accepted": true` unless the owner has said yes in their own words. Never write the owner's approval yourself.
 3. **Money has a cap.** Nothing is generated without a cap set by the owner (`"budget"` in credits; `h3.budget_yuan` for rented GPUs). Run `budget` and show the price before asking for sign-off. When the cap is reached, stop and report.
 4. **Never send a generation twice.** If a run times out or its outcome is unknown, look it up (`jimeng-novel node result --key <key>`), do not run it again. `film.py` already does this; do not bypass it with your own commands.
-5. **Every shot is written out in full.** **The length floor, stated once:** (a) a shot's whole prompt, meaning the place block plus the shot's own layer, is at least 3,000 Chinese characters; (b) the shot's own layer (`setup`, `track`, `stages`, `ending`) is at least 2,000 of them, so a long place block cannot carry a thin shot; (c) a place whose image is still to be made has at least 3,000 in `block` plus `detail`. On the H3 engine (a) is 8,000 and (b) is 5,334. `film.py check` counts all three. Its `own` column is (a): the place block plus the shot's own layer, every character but white space (punctuation counts); the reference lines (`{{名字}}` lines), the style line and the fixed first-person lock do not. Detail, not padding: never repeat sentences, never fill with generic adjectives. If you cannot reach the floor honestly, you have not yet decided what happens in the shot.
+5. **Every shot is written out in full.** **The length floor, stated once:** (a) a shot's whole prompt, meaning the place block plus the shot's own layer, is at least 3,000 Chinese characters; (b) the shot's own layer (`setup`, `track`, `stages`, `ending`) is at least 2,000 of them, so a long place block cannot carry a thin shot; (c) a place whose image is still to be made has at least 3,000 in `block` plus `detail`. On the H3 engine (a) is 8,000 and (b) is 5,334. `film.py check` counts all three. Its `own` column is (a): every character but white space (punctuation counts) of the place block, the scene line (`when`, the place's `sound`, `tone`), my hands' description and `hands_note`, the shot's own layer, and the labels the prompt adds (情绪轨迹：, 分镜1：3秒：…); the reference lines (`{{名字}}` lines), the style line and the fixed first-person lock do not count. A shot under the floor gets a line from `check` that adds its number up part by part. Detail, not padding: never repeat sentences, never fill with generic adjectives. If you cannot reach the floor honestly, you have not yet decided what happens in the shot.
 6. **Edit `film.json` only.** `shots/`, `post/`, `.film/` are generated; your edits there are overwritten.
 7. **Nothing real, nothing readable.** No real public figure's name or face. No brand names or logos in the picture. No readable text inside the picture. The AI notice stays on every film and cover.
 8. **Never type a password, a login code or a payment detail.** If `jimeng-novel` is not logged in, ask the owner to log in themselves. A token the owner gives you goes in the file the tools name, never in a project file, a commit or a message.
@@ -70,6 +71,7 @@ Then prove the clone works, without spending anything. Run these from the reposi
 
 ```bash
 python3 series/tools/film.py check  examples/nvidia-2001     # must end with "check: 0 failed"
+FILM_MUSIC_DIR=… python3 series/tools/film.py check examples/dangpu-1997   # the 16:9 example: "check: 0 failed", no warning
 python3 series/tools/film.py status examples/nvidia-2001
 python3 series/tools/tests/rehearse_h3.py                    # must end with "all steps hold"
 python3 series/tools/tests/test_develop.py                   # must end with "all steps hold"
@@ -162,7 +164,7 @@ Anything in the script before the first scene is the owner's notes, kept in `scr
 
 ### Step 2. Read the script and fill in the decision sheet
 
-Read the whole script yourself. The tool's list of lines is a starting point, not the truth. Then complete `$P/DECISIONS.md`. The finished example is `examples/nvidia-2001/DECISIONS.md`.
+Read the whole script yourself. The tool's list of lines is a starting point, not the truth. Then complete `$P/DECISIONS.md`. The example to imitate is `examples/dangpu-1997/DECISIONS.md` (16:9; its last section shows what was changed after `check`, and why); `examples/nvidia-2001/DECISIONS.md` is a finished vertical one.
 
 - **Real names**: every real public figure named in the script, and the description that replaces the name. Do not write the name itself in any file you create.
 - **Brands**: generic in the picture; a brand inside a scripted line is said as written.
@@ -174,7 +176,7 @@ Read the whole script yourself. The tool's list of lines is a starting point, no
 
 ### Step 3. Write the film into `film.json`
 
-Work in this order. `series/FILM.md` defines every key; `series/topic-template/film.skeleton.json` shows the shape to fill in (keep the scenes `intake` wrote and add to them); the example's first shot (`S01`) is the model to imitate for length and texture. Copy its structure, never its words.
+Work in this order. `series/FILM.md` defines every key; `series/topic-template/film.skeleton.json` shows the shape to fill in (keep the scenes `intake` wrote and add to them); the 16:9 example's shots (`examples/dangpu-1997/film.json`, any of `S01` to `S08`) are the model to imitate for length and texture, and its place `当铺柜台` for a place block. Copy their structure, never their words.
 
 1. **Title, title lines and notice**: `title` is the film's name, short and yours to write (`intake` leaves it empty; the owner's notes before the first scene often suggest one). `premise` is one or two lines of at most 9 characters each; in 16:9 a second-person line such as "假如你回到1998年：", shown yellow on the left for 3 s.
 2. **Styles**: one sentence per look (`warm`, `cold`), plus `asset` for reference images. Era, film stock, palette, light. Keep it short. In 16:9 the base is warm (intake writes `warm` for you); cold is a short accent.
@@ -276,6 +278,7 @@ python3 series/tools/film.py draft $P --only S05 --run
 | The room is different from the previous shot | continuity | Keep the place block identical; make sure the shot chains from the previous last frame |
 | The camera is on the wrong side (behind the counter) | the camera | Say in `setup` what lies beyond his hands and which way he faces |
 | The model drew subtitles or music | the tail | Make sure the shot was built by `film.py` (it adds the no-music and no-subtitle sentences); re-run |
+| `qc` says `mark=fail`, or `upscale` says a file came back with Jimeng's watermark (「AI生成」 top left, 「即梦AI」 bottom right) | the account | The account is not a member (a lapse): the service sends free-tier files marked, with no error. Tell the owner; do not log in or renew for them. Once it is a member again, fetch the same result again rather than making it again: for an upscale, run `upscale --run` (it looks the result up and is not charged twice); for a take, look it up as rule 4 says (`jimeng-novel node result --key <key>`). `compose --final` refuses a marked file |
 | `qc` says `tail=fail`: the clip fades to black at its end | the tail | Fail it and re-run. The series never ends a shot on black, and a film has no black end card unless the owner asks (`end_card`) |
 | H3: a line comes out flat, or a voice changes between shots | the voice | Check the speaker's `voice_en` (and `lead_voice_en`) is specific; write the delivery beside the line: the action before it, pitch, volume, pace, where it breaks, the look after |
 | H3: people move in jerks or do several things at once | the stage | One action per clause with its own second or two; say who is still meanwhile; cut any gesture the shot does not need |
@@ -410,7 +413,8 @@ series/tools/series.py         a run of scripts as one series: series.json, the 
 series/tools/                  the tools film.py calls; tests/rehearse_h3.py
 series/topic-template/         a blank project card and a blank film.json
 series/sfx/                    your sound effects (not included)
-examples/nvidia-2001/          the worked example
+examples/dangpu-1997/          the 16:9 example: a plan that passes check, to imitate
+examples/nvidia-2001/          a finished vertical film, with covers
 films/<series>/story/          brief, setting, outline, E01.txt … when you developed an idea, or the owner's scripts for a run
 films/<series>/series.json     the series' look and the run's cap (series/tools/series.py)
 films/<series>/E01/ …          one film per script, each reading series.json

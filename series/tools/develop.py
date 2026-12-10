@@ -122,7 +122,7 @@ BRIEF = """# 立项单
 
 - <<片主没说、我按推荐项或最朴素的理解定下的，每条一行>>
 
-## 5. 大概花多少（720p 出片、通过的镜头超分到 1080p，含 60% 重拍（两部试片实测），另加角色和场景图）
+## 5. 大概花多少（720p 出片、通过的镜头超分到 1080p，含 {reroll}% 重拍（试片实测），另加角色和场景图）
 
 | 集数 × 单集 | 成片总长 | 大约积分 |
 |---|---|---|
@@ -159,7 +159,7 @@ def start(series, idea, test=None):
     rows = "\n".join("| %d × %d 秒 | %d 分 %02d 秒 | %d |" % (n, s, n * s // 60, n * s % 60, price(n * s)) for n, s in OPTIONS)
     with open(path, "w", encoding="utf-8") as handle:
         source = TEST_SOURCE.format(test=test.strip(), idea=idea.strip()) if test else OWNER_SOURCE.format(idea=idea.strip())
-        handle.write(BRIEF.format(source=source, prices=rows))
+        handle.write(BRIEF.format(source=source, prices=rows, reroll=int(round(REROLL * 100))))
     print("wrote %s\nnext: series/DEVELOP.md section 1 (read the idea), then section 2 (the question card for the owner)" % os.path.relpath(path))
     return 0
 
@@ -274,7 +274,7 @@ def check_script(path, quiet=False, camera="first"):
     brief = os.path.join(os.path.dirname(os.path.abspath(path)), "brief.md")
     if os.path.isfile(brief):
         want = target_seconds(open(brief, encoding="utf-8").read())
-        if want and not (want[0] * 0.85 <= seconds <= want[1] * 1.15):
+        if want and not (want[0] <= seconds <= want[1]):     # the estimate is already rounded to 5 s: no more slack
             warnings.append("estimated %d s; the brief asks for %d-%d s an episode: %s" % (seconds, want[0], want[1],
                             "add scenes, lines or action" if seconds < want[0] else "cut what does not turn the story"))
     if not quiet:

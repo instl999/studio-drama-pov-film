@@ -108,6 +108,25 @@ try:
         handle.write(text)
     rc, out = run("develop", m, "--approve", "test approved (lead, on the owner's behalf)")
     check("with the heading fixed, the test film's yes is recorded", rc == 0, out)
+    # film D's gaps: the test mark, the re-take rate, the brief's length, a command's own help
+    check("a test film's brief prices at the re-take rate everything else uses (55%)", "含 55% 重拍" in open(os.path.join(t, "story", "brief.md"), encoding="utf-8").read())
+    n = os.path.join(work, "n")
+    shutil.copytree(EXAMPLE, n)
+    npath = os.path.join(n, "story", "brief.md")
+    text = open(npath, encoding="utf-8").read().replace(
+        "## 1. 片主的原话", "## 1. 题目从哪来（TEST FILM：测试计划的题目，不是片主的原话）\n\n> 测试：film D's gap 8。下面这句题目是开发这一步按测试计划自己定的，片主没有说过。")
+    with open(npath, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    run("develop", n, "--approve", "test approved")
+    rc, out = run("intake", os.path.join(n, "story", "E01.txt"), os.path.join(n, "E01"))
+    marked = json.load(open(os.path.join(n, "E01", "film.json"), encoding="utf-8")).get("test") if rc == 0 else None
+    check("intake carries a TEST FILM brief's mark into film.json (\"test\")", marked == "film D's gap 8", out + str(marked))
+    with open(npath, "w", encoding="utf-8") as handle:     # an estimate of 110 s against a brief of 75-100 s
+        handle.write(text.replace("单集时长：90-120 秒", "单集时长：75-100 秒"))
+    rc, out = run("script-check", os.path.join(n, "story", "E01.txt"))
+    check("script-check notes a script longer than the brief asks, even by 10%", "the brief asks for 75-100 s" in out, out)
+    rc, out = run("intake", "--help")
+    check("a command's --help prints its own usage, not the whole help", "film.py intake" in out and "film.py compose" not in out, out[:300])
 finally:
     shutil.rmtree(work, ignore_errors=True)
 print("all steps hold" if not failures else "%d failed" % len(failures))

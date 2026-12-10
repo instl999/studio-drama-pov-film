@@ -43,12 +43,12 @@ Send the owner **one** message with every open question, each with 2 to 4 option
 | 7 | 结局 | 完胜 / 反转 / 留个钩子做续集 | the idea fixes it |
 | 8 | 一定要有的、不能有的 | free answer | never skip |
 
-How to size it (pick the row that fits how much happens in the idea, and say the price from `brief.md` §5):
+How to size it (pick the row that fits how much happens in the idea, and say the price from `brief.md` §5). An episode runs 60 to 110 s whatever the idea (§0, FORMAT.md 1a, `check`): an idea bigger than that takes more episodes, not longer ones.
 
 | Idea | Recommend | Why |
 |---|---|---|
-| One reversal, one payoff ("被看不起 → 打脸") | 1 集 × 2-3 分钟 | the example film's shape; every beat fits |
-| A climb in stages over years | 1 集 × 2-3 分钟, or 3 集 × 90 秒 | three stages fall naturally into three episodes |
+| One reversal, one payoff ("被看不起 → 打脸") | 1 集 × 75-90 秒 | one turn fits in 8 to 10 shots (`examples/dangpu-1997`: 63 s) |
+| A climb in stages over years | 1 集 × 90-110 秒, or 3 集 × 75-90 秒 | three stages fall naturally into three episodes |
 | A mystery or a relationship that needs time | 3-5 集 × 60-90 秒 | each episode needs its own hook |
 
 Never recommend more than 10 episodes for a first test of an idea; offer to continue later.
@@ -135,7 +135,7 @@ This is the exact format the pipeline reads. Anything else gets guessed at.
 
 How it should read:
 
-- **Length.** About four spoken characters a second, plus about five seconds a scene for movement. **An episode runs 60 to 110 seconds, aiming at 75 to 90**: about 5 to 8 scenes and 250 to 320 spoken characters. `script-check` estimates the length and compares it with the brief.
+- **Length.** **An episode runs 60 to 110 seconds, aiming at 75 to 90.** `script-check` estimates it one way, and this is it: four spoken characters a second, plus two and a half seconds an action line (△) and three a scene, rounded to 5 s (a script with no △ lines: five and a half a scene instead). With the density floor below (132 spoken characters a minute or more), 75 to 90 s takes about 165 to 200 spoken characters or more, in 2 to 5 scenes. For example: `examples/dangpu-1997`, 2 scenes and 149 characters, about 65 s; a 3-scene script of 183 characters and 9 action lines, about 75 s. `script-check` compares the estimate with the brief's 单集时长 and notes a script outside it: change the script or the brief before Stop 0.
 - **The structure of the strongest reference shorts** (`series/REFS.md`):
   - **The hook in the first frame.** Use one of these:
     - a hand doing the irreversible thing;

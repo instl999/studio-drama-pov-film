@@ -138,12 +138,15 @@ LET_GO = re.compile(r"(?:双手|两只手|右手|左手)(?:随即|随后|也|就
 # a hand that grips or touches a person: whose hand, and is its arm in frame (S13/S14 of the refs test: an unnamed hand
 # gripping my cuff came out as a third hand with no arm)
 GRIP = re.compile(r"攥住|攥着|抓住|抓着|拉住|拉着|拽住|拽着|握住|握着|扶住|按住|按在|牵住|牵着|搭在|拍了拍|拍在|碰到|碰了碰|覆在|盖在|捏住")
-GRIPPED = re.compile(r"^(?:了|一下)?(?:主人公|我|他|她|\{\{[^}]+\}\})的?[^，。；：]{0,5}?(?:袖|手|腕|胳膊|臂|肩|衣|领|背)")
+GRIPPED = re.compile(r"^(?:了|一下)?(?P<whom>主人公|我|他|她|\{\{[^}]+\}\})的?[^，。；：]{0,5}?(?:袖|手|腕|胳膊|臂|肩|衣|领|背)")
 NO_OWNER = re.compile(r"另一只手|一只手|有只手|有一只手|谁的手|有人")
 OWNER = re.compile(r"(他|她|\{\{[^}]+\}\})")
 WHO = re.compile(r"另一只手|一只手|有只手|有一只手|有人|主人公|我(?![们])|(?:他|她|\{\{[^}]+\}\})(?=的?[^，。；：]{0,6}?(?:手|指|掌|拳)|[^，。；：]{0,4}?(?:攥|抓|拉|拽|握|扶|按|牵|搭|拍|碰|覆|盖|捏))")
 ARM_IN = re.compile(r"(?:手臂|胳膊|小臂|前臂)[^，。；]{0,14}?(?:在画面里|在画面中|入画|看得见|看得到|看得清|伸进画面|伸进来)")
-TOUCH = re.compile(r"握手|握住|接过|递给|递过|递到|交到|交给|塞进|塞到|拍了拍|拍拍|拍在|扶住|扶起|搀|拉住|拉起|牵|搭在|搭上|碰了碰|碰到|抱住|按住|攥住|擦去|擦掉|戴上|披上|塞给")
+# something handed into someone's arms or hand counts too: 推进主人公怀里, 往他手里一塞, 放到她掌心 (film D's P02: a coat
+# pushed into my arms was read as no interaction). Bare 推进 is the camera's push-in, so the arms or hand must be named.
+HANDED = r"(?:推|塞|放|递|交|搁)(?:进|到|在|给)[^，。；]{0,10}?(?:怀里|怀中|手里|手中|手心|掌心|手上)|往[^，。；]{0,10}?(?:怀里|手里|手心|掌心)[^，。；]{0,3}?(?:推|塞|放|递)|接住|还给|交还"
+TOUCH = re.compile(r"握手|握住|接过|递给|递过|递到|交到|交给|塞进|塞到|拍了拍|拍拍|拍在|扶住|扶起|搀|拉住|拉起|牵|搭在|搭上|碰了碰|碰到|抱住|按住|攥住|擦去|擦掉|戴上|披上|塞给|" + HANDED)
 MAX_TRIES = 3
 ENGINES = ("jimeng", "h3")      # Seedance 2.5 through jimeng-novel; MiniMax H3 in ComfyUI on a rented GPU (h3.py)
 DEFAULT_FINISH = "720p"        # a film.json with no "finish": generated at 720p, enlarged to the canvas in the edit
@@ -616,6 +619,23 @@ def write_image_prompts(film):
 
 
 # ------------------------------------------------------------------ check
+def own_parts(film, sc, sh, total):
+    """-> [(what, characters)] that add up to a shot's own column in the shot table: everything in its prompt but the
+    style line, the reference lines and the fixed blocks. The place block is shared by every shot in the place; only
+    the shot's own layer is this shot's alone (it must reach two thirds of the floor by itself)."""
+    d, place = film.d, film.d["places"][sc["place"]]
+    layer = gate.count("".join(sh.get("setup", []) + [sh.get("track", ""), sh.get("ending", "")] + [st["text"] for st in sh["stages"]]))
+    block = gate.count("".join(place["block"]))
+    scene = gate.count(sc.get("when", "") + place.get("sound", "") + sc.get("tone", ""))
+    hands = gate.count(sh.get("hands_note", ""))
+    if film.camera != "third" and sh.get("hands_visible", True):
+        described = d.get("hands", {}).get(sc.get("hands"), "")
+        hands += 0 if described in gate.hands(film.project) else gate.count(described)
+    parts = [("the place block", block), ("the scene line (when, the place's sound, tone)", scene),
+             ("my hands (the scene's hands, hands_note)", hands), ("this shot's own layer", layer)]
+    return parts + [("labels and the place's name", total - sum(n for _, n in parts))]
+
+
 def cmd_check(film):
     bad = film.problems()
     for line in bad:
@@ -642,6 +662,11 @@ def cmd_check(film):
     if film.engine == "h3":                             # the 8,000 rule counts the Chinese layer and the H3 prompt together
         import h3
         stops += bool(h3.gate(film))
+    table_own = {m.group(1): int(m.group(2)) for m in re.finditer(r"(?m)^(S\d\d[a-z]?)\s+\d+\s+(\d+)\s", table)}
+    for sc, sh, _ in film.shots():                      # what a short shot's own column is made of (film D's gap 9)
+        if "raw" not in sh and sh["id"] in table_own and table_own[sh["id"]] < floor:
+            print("%s: its %d = %s" % (sh["id"], table_own[sh["id"]], " + ".join(
+                "%s %d" % (what, n) for what, n in own_parts(film, sc, sh, table_own[sh["id"]]))))
     for sc, sh, _ in film.shots():                      # the shared place block must not carry the shot
         if "raw" not in sh:
             own = gate.count("".join(sh.get("setup", []) + [sh.get("track", ""), sh.get("ending", "")] + [st["text"] for st in sh["stages"]]))
@@ -758,7 +783,8 @@ def unowned_grips(sh, names=()):
     for where, text, context in parts:
         for sentence in re.split(r"[。；\n]", text):
             for m in GRIP.finditer(sentence):
-                if not GRIPPED.search(sentence[m.end():]):
+                gripped = GRIPPED.search(sentence[m.end():])
+                if not gripped:
                     continue
                 who_re = WHO if not names else re.compile(WHO.pattern + "|" + "|".join(map(re.escape, names)))
                 owners = [w for w in who_re.finditer(sentence) if w.start() < m.start()]
@@ -766,6 +792,9 @@ def unowned_grips(sh, names=()):
                 words = sentence[max(0, m.start() - 16):m.end() + 8].strip("，")
                 if who.startswith("主人公") or who.startswith("我"):
                     continue                                # my hand: its arm is the camera's
+                if who and who == gripped.group("whom"):
+                    continue                                # on the owner's own body: a key in his own palm, a string on
+                                                            # his own wrist (film D's S07), not a hand on someone else
                 if not who or NO_OWNER.match(who):
                     found.append((where, words, "say whose hand it is"))
                     continue
@@ -1847,17 +1876,31 @@ def cmd_upscale(film, run):
         out = ""
         for _ in range(3):                              # the same command again only looks it up; it does not resubmit
             rc, out = cli(film, ["upscale", "--video", os.path.relpath(clip, film.project), "--to", "1080p", "--mode", "fast",
-                                 "--wait", "900", "--out", os.path.relpath(dst, film.project)], timeout=1000)
+                                 "--wait", "900", "--out", os.path.relpath(dst, film.project), "--json"], timeout=1000)
             if os.path.isfile(dst) or ("running" not in out and "处理中" not in out):
                 break
         if not os.path.isfile(dst):
             print("  %s: the upscale did not come back: %s" % (sh["id"], (out.strip().splitlines() or ["no answer"])[-1][:160]))
             continue
         m = re.search(r"实扣\s*(\d+)", out)
-        credits = int(m.group(1)) if m else cost
-        st["upscaled"] = {"src": mark, "credits": credits}
+        try:                                            # the JSON answer: what was deducted, and whether it was a lookup
+            data = json.loads(out[out.index("{"):out.rindex("}") + 1]).get("data") or {}
+        except ValueError:
+            data = {}
+        deducted = (data.get("credits") or {}).get("deducted")
+        credits = int(deducted) if deducted is not None else 0 if data.get("cached") else int(m.group(1)) if m else cost
         st["credits"] += credits
         film.state["spent"] += credits
+        marks = corner_logo(dst)
+        if marks and not corner_logo(clip):             # the take is clean, so the mark came with the download
+            os.makedirs(os.path.join(os.path.dirname(dst), "old"), exist_ok=True)
+            os.replace(dst, os.path.join(os.path.dirname(dst), "old", "%s.marked.%d.mp4" % (os.path.basename(dst)[:-4], int(time.time()))))
+            film.save_state()
+            print("  %s: the upscale came back with Jimeng's watermark (%s), which its take does not have: the account is "
+                  "probably not a member. Not used (moved to up/old/). Once it is, run this command again: it fetches the same "
+                  "result and is not charged twice" % (sh["id"], ", ".join(marks)))
+            continue
+        st["upscaled"] = {"src": mark, "credits": credits}
         film.save_state()
         off = abs(seconds_of(dst) - seconds_of(clip))
         print("  done, %d credits%s" % (credits, "" if off <= 0.15 else "; its length differs from the take by %.2f s, look at it" % off))
@@ -1939,6 +1982,42 @@ def pitch_of(clip, start, end):
     return found[len(found) // 2] if len(found) >= 3 else None
 
 
+# Jimeng's free-tier watermark: 「AI生成」 in a box at the top left and the 「即梦AI」 logo at the bottom right. A file
+# fetched while the account is not a member comes back with it and no error (film C's S08 upscale, downloaded on
+# 2026-12-09 in a lapse, carried it for 7.4 s of the first 1080p final). The masks are where a marked and a clean copy
+# of that one upscale differ, on a 960x540 grid. Scores (logo pixels against the rest of the box, three frames,
+# median): the marked S08 2.79 and 1.97; 55 clean takes, upscales and cuts of films A to C at most 0.21.
+WATERMARK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watermark.jimeng.json")
+MARK_SCORE = 1.0
+MARK_CORNERS = {"tl": "top left 「AI生成」", "br": "bottom right 「即梦AI」"}
+
+
+def corner_logo(clip):
+    """-> the corners of a clip that carry Jimeng's watermark ([] when it is clean or cannot be read)."""
+    m = json.load(open(WATERMARK, encoding="utf-8"))
+    w, h = m["grid"]
+    dur = seconds_of(clip) if os.path.isfile(clip) else 0
+    frames = [subprocess.run([FFMPEG, "-v", "error", "-ss", "%.2f" % (dur * p), "-i", clip, "-frames:v", "1", "-vf",
+                              "scale=%d:%d,format=gray" % (w, h), "-f", "rawvideo", "-"], capture_output=True).stdout
+              for p in (0.2, 0.5, 0.8)] if dur else []
+    found = []
+    for k, (x0, y0, x1, y1) in m["boxes"].items():
+        scores = []
+        for g in frames:
+            if len(g) < w * h:
+                continue
+            on, off = [], []
+            for yy, row in enumerate(m["masks"][k]):
+                for xx, c in enumerate(row):
+                    (on if c == "1" else off).append(g[(y0 + yy) * w + x0 + xx])
+            mean_off = sum(off) / len(off)
+            spread = (sum((v - mean_off) ** 2 for v in off) / len(off)) ** 0.5
+            scores.append((sum(on) / len(on) - mean_off) / (spread + 8))
+        if scores and sorted(scores)[len(scores) // 2] >= MARK_SCORE:
+            found.append(MARK_CORNERS[k])
+    return found
+
+
 def black_tail(clip, dur):
     """-> the second a clip starts fading to black at its end, or None. Both models sometimes close a
     clip on a fade-out; the series never does (no black tail, no end card by default), so such a take
@@ -2009,6 +2088,8 @@ def qc_shot(film, sc, sh):
     checks["length"] = "pass" if abs(dur - sh["seconds"]) <= 0.3 else "fail(%.1fs)" % dur
     fade = black_tail(clip, dur)
     checks["tail"] = "pass" if fade is None else "fail(fades to black from %.1fs)" % fade
+    marks = corner_logo(clip)
+    checks["mark"] = "pass" if not marks else "fail(Jimeng's watermark: %s; fetch it again once the account is a member)" % ", ".join(marks)
     name = sh.get("take", sid)
     srt = film.path("post", "srt", name + ".srt")
     os.makedirs(os.path.dirname(srt), exist_ok=True)
@@ -2241,6 +2322,13 @@ def cmd_compose(film, final, out_name):
         missing = [sh["id"] for _, sh, _ in film.shots() if not os.path.isfile(upscaled_clip(film, sh))]
         if missing:
             die("the final cut uses the 1080p takes; not upscaled yet: %s (film.py upscale PROJECT --run)" % ", ".join(missing))
+    if final:                                           # a watermarked file never reaches the owner
+        marked = [(sh["id"], corner_logo(upscaled_clip(film, sh) if film.d.get("finish") in UPSCALE_FINISHES else clip_of(film, sh)))
+                  for _, sh, _ in film.shots()]
+        marked = ["%s (%s)" % (sid, ", ".join(m)) for sid, m in marked if m]
+        if marked:
+            die("the final cut would carry Jimeng's watermark: %s. Fetch those files again once the account is a member "
+                "(upscale --run looks the result up; it is not charged twice)" % "; ".join(marked))
     for sc, sh, _ in film.shots():
         name = sh.get("take", sh["id"])
         if not os.path.isfile(clip_of(film, sh)):
@@ -2569,6 +2657,11 @@ def cmd_intake(script_path, project, like=None, camera=None):
         for f in os.listdir(os.path.join(like, "cast")) if os.path.isdir(os.path.join(like, "cast")) else []:
             if not os.path.exists(os.path.join(project, "cast", f)):
                 shutil.copyfile(os.path.join(like, "cast", f), os.path.join(project, "cast", f))
+    brief = os.path.join(os.path.dirname(os.path.abspath(script_path)), "brief.md")
+    if not film.get("test") and os.path.isfile(brief):  # a TEST FILM's brief (develop --test) carries its mark into the film
+        m = re.search(r"(?m)^> 测试：(.+?)。下面这句题目", open(brief, encoding="utf-8").read())
+        if m:
+            film["test"] = m.group(1).strip()
     out = os.path.join(project, "film.json")
     if os.path.exists(out):
         out = os.path.join(project, "film.intake.json")      # never write over a film in progress
@@ -2617,6 +2710,9 @@ def main():
     if not argv or argv[0] in ("-h", "--help"):
         sys.exit(__doc__)
     cmd, rest = argv[0], argv[1:]
+    if "-h" in rest or "--help" in rest:                # a command's own usage lines, not the whole help
+        own = [line for line in __doc__.splitlines() if re.match(r"\s+python3 film\.py %s\b" % re.escape(cmd), line)]
+        sys.exit("\n".join(own) if own else __doc__)
     flags = [a for a in rest if a.startswith("--")]
     pos = [a for i, a in enumerate(rest) if not a.startswith("--") and not (i and rest[i - 1] in ("--only", "--out", "--cut"))]
 

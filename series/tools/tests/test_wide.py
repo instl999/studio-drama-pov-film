@@ -230,6 +230,31 @@ check("qc records each stage's action count beside the look-through verdict (rul
       str(qc_checks))
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import marked  # noqa: E402
+qc_clip = F.clip_of(qc_film, qc_sh)                      # a stand-in take, and a stand-in jimeng-novel: nothing reaches the service
+os.makedirs(os.path.dirname(qc_clip), exist_ok=True)
+subprocess.run([F.FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=24:d=%d" % qc_sh["seconds"], "-f", "lavfi",
+                "-i", "anullsrc=r=48000:cl=stereo", "-shortest", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", qc_clip], check=True)
+stand_in = os.path.join(os.path.dirname(proj), "bin")
+os.makedirs(stand_in, exist_ok=True)
+with open(os.path.join(stand_in, "jimeng-novel"), "w") as handle:
+    handle.write("#!/bin/sh\necho ok\n")
+os.chmod(os.path.join(stand_in, "jimeng-novel"), 0o755)
+path_before = os.environ["PATH"]
+os.environ["PATH"] = stand_in + os.pathsep + path_before
+qc_clean = F.qc_shot(qc_film, qc_sc, qc_sh)
+check("qc passes a clean take's corners", qc_clean.get("mark") == "pass", str(qc_clean))
+shutil.copyfile(qc_clip, qc_clip + ".clean")
+marked.stamp(F.FFMPEG, qc_clip + ".clean", qc_clip)
+qc_marked = F.qc_shot(qc_film, qc_sc, qc_sh)
+check("qc fails a take carrying Jimeng's watermark (film C's S08 upscale, fetched in a lapse)",
+      str(qc_marked.get("mark", "")).startswith("fail") and "即梦AI" in qc_marked["mark"], str(qc_marked))
+os.environ["PATH"] = path_before
+os.remove(qc_clip)
+os.remove(qc_clip + ".clean")
+
+
 def angled(n_down):                                    # the first n_down shots end looking down, the rest level
     d = json.loads(json.dumps(film))
     k = 0
@@ -258,6 +283,40 @@ short_twice = json.loads(json.dumps(film))
 short_twice["scenes"][0]["shots"][1]["stages"][1]["text"] += "他点点头。他点点头。"
 check("  a short sentence (under 15 characters) said twice is not a repeat",
       not F.repeated_sentences(short_twice["scenes"][0]["shots"][1]), str(F.repeated_sentences(short_twice["scenes"][0]["shots"][1])))
+
+
+# film D's gaps 9 to 11: what the own column is made of; a coat pushed into my arms; a key in his own palm
+d = json.loads(json.dumps(film))
+d["floor"] = 400
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+parts = re.search(r"(?m)^(S\d\d): its (\d+) = (.+)$", out)
+check("a shot under the floor gets a line adding its own column up part by part, and the parts add up",
+      bool(parts) and "the place block" in parts.group(3) and "this shot's own layer" in parts.group(3)
+      and sum(int(n) for n in re.findall(r" (-?\d+)(?: \+|$)", parts.group(3))) == int(parts.group(2)), out[-600:])
+save(os.path.join(proj, "film.json"), film)
+d = json.loads(json.dumps(film))
+for sh in d["scenes"][1]["shots"]:
+    for st in sh["stages"]:
+        st["text"] = st["text"].replace("握住我的手", "看着我").replace("接过", "看着")
+d["scenes"][1]["shots"][1]["stages"][0]["text"] += "{{村长}}把一件旧羊皮袄推进主人公怀里。"
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("a coat pushed into my arms (推进主人公怀里) counts as an interaction", "no physical interaction" not in out, out[-400:])
+d["scenes"][1]["shots"][1]["stages"][0]["text"] = d["scenes"][1]["shots"][1]["stages"][0]["text"].replace("{{村长}}把一件旧羊皮袄推进主人公怀里。", "镜头缓缓推进。")
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("  and the camera's push-in (推进) alone does not", "no physical interaction" in out, out[-400:])
+save(os.path.join(proj, "film.json"), film)
+own_palm = {"stages": [{"seconds": 3, "text": "{{车钥匙}}躺在他粗糙的掌心里，红毛线绳搭在他的手腕上，他用拇指把钥匙推过来"}]}
+check("a key in his own palm, its string on his own wrist, is not a hand touching a person (film D's S07)",
+      not F.unowned_grips(own_palm, ["老耿"]), str(F.unowned_grips(own_palm, ["老耿"])))
+check("  and his hand on my cuff still is", bool(F.unowned_grips({"stages": [{"seconds": 3, "text": "{{老耿}}的左手一把攥住主人公的袖口"}]}, ["老耿"])))
+doc = open(os.path.join(TOOLS, "..", "FORMAT.md"), encoding="utf-8").read()
+words = lambda pattern: [w for w in pattern.split("|") if re.fullmatch(r"[\u4e00-\u9fff]+", w)]
+check("FORMAT.md lists every word check reads as an interaction and as a grip",
+      all(w in doc for w in words(F.TOUCH.pattern) + words(F.GRIP.pattern)),
+      str([w for w in words(F.TOUCH.pattern) + words(F.GRIP.pattern) if w not in doc]))
 
 
 def body_check(text):
