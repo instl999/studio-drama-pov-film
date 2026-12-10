@@ -248,6 +248,18 @@ check("one camera angle in 70% or more of the shots is warned (the rehearsal: 7 
 save(os.path.join(proj, "film.json"), film)
 
 
+variant(lambda d: d["scenes"][0]["shots"][1]["stages"][1].update(
+            text="院墙上的老槐树影子一动不动地落在他的肩膀上。院墙上的老槐树影子一动不动地落在他的肩膀上。" + d["scenes"][0]["shots"][1]["stages"][1]["text"]),
+        "is written word for word in stage 2 (twice)", "a sentence written twice in one stage fails (the rehearsal padded 7 shots to the floor)")
+variant(lambda d: d["scenes"][0]["shots"][1].update(ending=d["scenes"][0]["shots"][1]["ending"] + d["scenes"][0]["shots"][1]["setup"][0] + "他的布鞋上沾着一层黄土，鞋帮磨得发白了。",
+                                                   setup=d["scenes"][0]["shots"][1]["setup"] + ["他的布鞋上沾着一层黄土，鞋帮磨得发白了。"]),
+        "is written word for word in setup and the ending", "  and so does one written in the setup and again in the ending")
+short_twice = json.loads(json.dumps(film))
+short_twice["scenes"][0]["shots"][1]["stages"][1]["text"] += "他点点头。他点点头。"
+check("  a short sentence (under 15 characters) said twice is not a repeat",
+      not F.repeated_sentences(short_twice["scenes"][0]["shots"][1]), str(F.repeated_sentences(short_twice["scenes"][0]["shots"][1])))
+
+
 def body_check(text):
     d = json.loads(json.dumps(film))
     d["scenes"][0]["shots"][2]["stages"][0]["text"] = text + d["scenes"][0]["shots"][2]["stages"][0]["text"]

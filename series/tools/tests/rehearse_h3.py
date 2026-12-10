@@ -6,6 +6,7 @@ spends nothing, touches no real state.
 
 Exits 0 when every step holds.
 """
+import re
 import json
 import os
 import shutil
@@ -46,6 +47,18 @@ for n, path in enumerate(cast.values()):               # stand-in pictures; a re
     subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1024x576:d=1,hue=h=%d" % (n * 90), "-frames:v", "1",
                     os.path.join(proj, path)], check=True)
 filler = "镜头贴着柜台的前沿缓缓向右移，台面上的印台、圆珠笔和单据依次滑过画面下沿，日光灯的青色落在玻璃隔断的指印上。"
+_pad = [0]
+
+
+def pad(n):
+    """filler n times over, every sentence numbered so none repeats (check fails a sentence written twice in a shot)."""
+    out = []
+    for _ in range(n):
+        for s in re.split(r"(?<=[。；])", filler):
+            if s:
+                _pad[0] += 1
+                out.append(s[:-1] + "（%d）" % _pad[0] + s[-1] if s[-1] in "。；" else s)
+    return "".join(out)
 body = ("The camera drifts right along the worn counter edge at a slow walking pace while {柜员} keeps writing behind the glass and "
         "{小红} waits at the right shoulder, her red scarf the only saturated colour in {证券营业部柜台}. ") * 9 + \
     "{小红} (S1) hums under her breath and the protagonist (S2) clears his throat."
@@ -53,8 +66,8 @@ body = ("The camera drifts right along the worn counter edge at a slow walking p
 
 def shot(sid, seconds, chain):
     return {"id": sid, "seconds": seconds, "camera": "右移", "people": {"柜员": "默认", "小红": "默认"}, "chain": chain, "lines": [],
-            "setup": ["人物的起始状态：" + filler * 45], "track": "平静 → 留意。", "hands_visible": True,
-            "stages": [{"seconds": seconds - 4, "text": filler * 60}, {"seconds": 4, "text": filler * 50}], "ending": "画面最后停在：" + filler,
+            "setup": ["人物的起始状态：" + pad(45)], "track": "平静 → 留意。", "hands_visible": True,
+            "stages": [{"seconds": seconds - 4, "text": pad(60)}, {"seconds": 4, "text": pad(50)}], "ending": "画面最后停在：" + pad(1),
             "must": [], "must_not": [], "h3": {"summary": "A slow first-person drift along a bank counter in 2001.", "body": body}}
 
 
@@ -71,7 +84,7 @@ film = {"title": "rehearsal", "episode": "E01", "premise": ["排练", "不花钱
         "people": {"小红": {"images": {"默认": cast["小红"]}, "body": "二十六岁左右的女性，披肩黑发，正红色围巾，米白呢大衣。", "voice": "年轻女声，轻", "voice_en": "a light young woman's voice, quick Mandarin.", "en": "a woman of about twenty-six with shoulder-length black hair, a red knitted scarf and a cream wool coat."},
                    "柜员": {"images": {"默认": cast["柜员"]}, "en": "a bank teller of about twenty-five with a low ponytail, a white shirt and a navy uniform vest."}},
         "places": {"证券营业部柜台": {"master": "日·竖·柜台", "views": {"日·竖·柜台": {"image": cast["证券营业部柜台"]}}, "sound": "<大厅里低低的人声>",
-                                 "block": ["空间：" + filler * 4, "光：" + filler, "背景里的人：" + filler], "en": "the ground-floor hall of a 1990s securities office with a long counter behind glass.",
+                                 "block": ["空间：" + pad(4), "光：" + pad(1), "背景里的人：" + pad(1)], "en": "the ground-floor hall of a 1990s securities office with a long counter behind glass.",
                                  "sound_en": "Low murmur of a half-empty hall, a phone ringing far off and stopping."}},
         "line_exceptions": [], "scenes": [{"id": "P01", "title": "画面一", "date": "第一天", "place": "证券营业部柜台", "style": "default",
                                            "hands": "2001", "when": "2001年冬天上午，室内", "tone": "冷调，克制。",

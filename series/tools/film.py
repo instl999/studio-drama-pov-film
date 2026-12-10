@@ -317,6 +317,11 @@ class Film:
                 if "hold" in sh and sh["hold"] not in HOLDS:
                     out.append("%s: \"hold\" is head, tail, both or none (the silent picture kept before the first word or after "
                                "the last; none lets the film's first shot be trimmed too)" % sid)
+                for said, places in repeated_sentences(sh):
+                    out.append("%s: 「%s」 is written word for word in %s; say it once, or say it differently where the "
+                               "state has to be restated (AGENTS rule 5: never repeat sentences; a repeat adds nothing "
+                               "for the model and only pads the floor)" % (sid, said if len(said) <= 30 else said[:30] + "…",
+                                                                          " and ".join(places)))
                 if "cut" in sh:                         # a post-only in/out point on the take, in its own seconds
                     pieces = cut_pieces(sh)
                     num = (int, float)
@@ -919,6 +924,27 @@ def climax_faults(film):
             out.append("%s: the cut does not keep the climax beat (stage %d, about %s-%s s of the take) whole in one piece"
                        % (sh["id"], k + 1, a, b))
     return sh["id"], out
+
+
+REPEAT_MIN = 15          # characters: a sentence this long, written twice in one shot, is a repeat
+
+
+def repeated_sentences(sh):
+    """-> [(sentence, [where it is])] for every sentence of REPEAT_MIN characters or more (split after 。 and ；) that
+    appears more than once in a shot's own layer: setup, track, stages, ending. The 2026-12-09 rehearsal reached the
+    3,000-character floor in 7 of its 8 shots by repeating 83 to 105 characters of sentences word for word; AGENTS rule
+    5 says never repeat sentences."""
+    parts = [("setup", s) for s in sh.get("setup", [])] + [("track", sh.get("track", ""))] + \
+        [("stage %d" % (k + 1), st.get("text", "")) for k, st in enumerate(sh.get("stages") or [])] + [("the ending", sh.get("ending", ""))]
+    where = {}
+    for name, text in parts:
+        if not isinstance(text, str):
+            continue
+        for s in re.split(r"(?<=[。；])", text):
+            s = s.strip()
+            if len(re.sub(r"\s", "", s)) >= REPEAT_MIN:
+                where.setdefault(s, []).append(name)
+    return [(s, sorted(set(w), key=w.index) if len(set(w)) > 1 else [w[0] + " (twice)"]) for s, w in where.items() if len(w) > 1]
 
 
 def hook_shot(film):

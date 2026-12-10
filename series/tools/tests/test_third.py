@@ -4,6 +4,7 @@ Rents nothing, spends nothing.
 
     python3 tests/test_third.py         ends with "all steps hold"
 """
+import re
 import json
 import os
 import shutil
@@ -43,6 +44,18 @@ for n, path in enumerate(cast.values()):
     subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=576x1024:d=1,hue=h=%d" % (n * 90), "-frames:v", "1",
                     os.path.join(proj, path)], check=True)
 filler = "张经理站在投影幕布左边，右手捏着一支没开盖的白板笔，林夏站在桌子另一头，两只手攥着一个黑色U盘，长桌上的纸杯冒着热气。"
+_pad = [0]
+
+
+def pad(n):
+    """filler n times over, every sentence numbered so none repeats (check fails a sentence written twice in a shot)."""
+    out = []
+    for _ in range(n):
+        for s in re.split(r"(?<=[。；])", filler):
+            if s:
+                _pad[0] += 1
+                out.append(s[:-1] + "（%d）" % _pad[0] + s[-1] if s[-1] in "。；" else s)
+    return "".join(out)
 body = ("The camera holds a medium shot across the long meeting table in {会议室}: {林夏} (S1) stands at the far end gripping a black "
         "memory stick in both hands, and {张经理} (S2) stands by the screen with a capped marker. ") * 7 + \
        "{林夏} (S1) steps forward and asks, voice tight and low, <d>[Chinese] 方案是谁写的？</d> {张经理} (S2) does not look up."
@@ -55,15 +68,15 @@ film = {"title": "third", "episode": "E01", "premise": ["第三人称", "测试"
                    "张经理": {"images": {"默认": cast["张经理"]}, "voice": "四十岁男声，油", "en": "a man of forty in a navy suit.",
                             "voice_en": "a smooth forty-year-old man's voice."}},
         "places": {"会议室": {"master": "日·竖·主机位", "views": {"日·竖·主机位": {"image": cast["会议室"]}}, "sound": "<空调低鸣>",
-                           "block": ["空间：" + filler * 4, "光：" + filler, "背景里的人：" + filler], "en": "a glass-walled meeting room.",
+                           "block": ["空间：" + pad(4), "光：" + pad(1), "背景里的人：" + pad(1)], "en": "a glass-walled meeting room.",
                            "sound_en": "The low hum of air conditioning."}},
         "line_exceptions": [], "props": {},
         "scenes": [{"id": "P01", "title": "画面一", "date": "第一天", "place": "会议室", "style": "default", "when": "上午，室内", "tone": "冷。",
                     "script": "林夏：方案是谁写的？", "lines": [["林夏", "方案是谁写的？"]],
                     "shots": [{"id": "S01", "seconds": 10, "camera": "固定", "people": {"林夏": "默认", "张经理": "默认"}, "lines": [["林夏", "方案是谁写的？"]],
-                               "setup": ["人物的起始状态：" + filler * 45], "track": "压着 → 顶上去。",
-                               "stages": [{"seconds": 6, "text": filler * 60}, {"seconds": 4, "text": "林夏往前走一步：“方案是谁写的？”" + filler * 50}],
-                               "ending": "画面最后停在：" + filler, "must": [], "must_not": [],
+                               "setup": ["人物的起始状态：" + pad(45)], "track": "压着 → 顶上去。",
+                               "stages": [{"seconds": 6, "text": pad(60)}, {"seconds": 4, "text": "林夏往前走一步：“方案是谁写的？”" + pad(50)}],
+                               "ending": "画面最后停在：" + pad(1), "must": [], "must_not": [],
                                "h3": {"summary": "A tense meeting-room standoff.", "body": body}}]}]}
 try:
     # 1. Seedance engine, third person
