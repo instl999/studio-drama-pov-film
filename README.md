@@ -39,6 +39,7 @@ Everything the agent needs is in three files and one example:
 | [`series/FILM.md`](series/FILM.md) | The one file a film is written in, key by key |
 | [`series/DEVELOP.md`](series/DEVELOP.md) | From an idea to an approved script: the questions, the setting, the outline, the script format |
 | [`examples/nvidia-2001/`](examples/nvidia-2001/) | A finished film to learn from: script, decision sheet, film file, shot list, cover prompts, covers |
+| [`examples/dangpu-1997/`](examples/dangpu-1997/) | A 16:9 plan in the current form, taken to the first spend: script, decision sheet, film file and shot list that pass `check` with no warning |
 | [`examples/bitcoin-2010-develop/`](examples/bitcoin-2010-develop/) | A one-line idea developed into a brief, setting, three-episode outline and first script |
 
 ## What you need to provide
