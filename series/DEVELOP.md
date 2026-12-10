@@ -187,6 +187,7 @@ Before showing anything, go through the script against these, fix what fails, an
 7. **It can be shot in first person**: every scene happens in front of the protagonist.
 8. **The length** is within the brief and within 60 to 110 seconds.
 9. **The ending calls back** to the first scene.
+10. **The turn is not given away.** What does the viewer know before the turn, and where do they learn it? Is the reveal shown or hinted anywhere before it lands? A hand that hides the thing, a look at the pocket where it is, a line that half-says it: each spends the turn early (the 2026-12-09 rehearsal showed its reveal twice before it landed). The setup the turn needs (the debt, the promise) is planted; the answer is not.
 
 Do not report a self-score to the owner. Report what you changed.
 

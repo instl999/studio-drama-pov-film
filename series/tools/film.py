@@ -1922,11 +1922,32 @@ def look_items(film, sc, sh, carriers=()):
     return always
 
 
+# Action verbs (mine and other people's), counted per stage and kept beside the look-through verdict. A record, not a
+# rule: on films B and C neither this count nor text density told the stages that came out wrong from the ones judges
+# praised (2026-12-09), so qc keeps the counts until a film or two show whether failed takes cluster in busy stages.
+ACTION_VERBS = ("拿起", "拿出", "拿着", "接过", "接住", "递给", "递过", "递到", "推开", "推到", "推过", "推回", "拉开", "拉住", "按住", "按在",
+         "按下", "握住", "握紧", "抓住", "抓起", "攥紧", "攥住", "放下", "放回", "放到", "放在", "掏出", "伸出", "伸进", "伸过", "抬起",
+         "抬到", "端起", "端着", "捏住", "捏起", "翻开", "翻过", "打开", "合上", "拍了", "拍在", "摸向", "摸到", "指向", "指着",
+         "拨通", "拨了", "撕开", "折起", "叠好", "塞进", "塞到", "抽出", "倒进", "倒酒", "斟", "举起", "收回", "扶住", "压了压",
+         "敲了", "擦掉", "擦了", "捧起", "松开", "扣上", "解开", "签下", "写下", "摆好", "挥了", "掀开", "接起", "挂断", "按亮",
+         "转身", "站起", "坐下", "弯腰", "蹲下", "起身", "低头", "抬头", "点头", "摇头", "后退", "走开", "走近", "走到", "冲上")
+
+
+def stage_actions(sh):
+    """-> action verbs counted in each stage's picture text (quoted lines and <sounds> left out), as "n/n/n"."""
+    out = []
+    for st in sh.get("stages") or []:
+        text = re.sub(r"<[^>]*>", "", SPEECH.sub("", st.get("text", "")))
+        out.append(sum(text.count(v) for v in ACTION_VERBS))
+    return "/".join(str(n) for n in out)
+
+
 def qc_shot(film, sc, sh):
     """Machine checks for one clip: length, lines, the lead's pitch; plus a frame sheet and checklist."""
     sid, st = sh["id"], film.shot_state(sh["id"])
     clip = clip_of(film, sh)
     checks = st.setdefault("checks", {})
+    checks["actions"] = stage_actions(sh)                # kept beside "look" (film.py review) for the rule-1 evidence
     if not os.path.isfile(clip):
         checks["clip"] = "missing"
         return checks

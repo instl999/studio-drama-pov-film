@@ -211,6 +211,10 @@ python3 series/tools/film.py budget $P
 Send three things and wait: `$P/DECISIONS.md`, `$P/shots/E01.md`, and `$P/cast/*.md` (the prompts of the images to be made; `check` wrote them). Say this, with your numbers:
 
 > The shot list is ready: N scenes, N shots, M min S s. Every scripted line is in, word for word, except [the names I replaced: where, and with what]. I propose N narration lines (listed on the decision sheet; cut any you do not want). At 720p with upscaling it will cost about X credits including 55% for re-takes; what cap do you want? Nothing is generated until you say go.
+>
+> The turn is S__ (what flips: …). Before it the viewer knows …, learnt in S__; nothing shows or hints at the reveal before it lands [or: S__ hints at it: …, kept because …].
+
+Answer the turn lines from the plan, not from memory: what does the viewer know before the turn, and where do they learn it? Is the reveal shown or hinted anywhere before it lands (a hand hiding the thing, a look, a half-said line)? Fix a hint in the plan before you send, or say why it stays.
 
 When the owner says yes, put their cap in `"budget"` in `film.json` and record their words exactly:
 

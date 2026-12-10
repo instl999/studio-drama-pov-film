@@ -221,6 +221,15 @@ check("one definition of the film's first shot: hook_shot names S01, and the tri
       getattr(F, "hook_shot", lambda f: None)(F.Film(proj)) == "S01")
 
 
+save(os.path.join(proj, "film.json"), film)                # the base film, not the last variant
+qc_film = F.Film(proj)
+qc_sc, qc_sh = next((sc, sh) for sc, sh, _ in qc_film.shots() if sh["id"] == "S03")
+qc_checks = F.qc_shot(qc_film, qc_sc, qc_sh)
+check("qc records each stage's action count beside the look-through verdict (rule 1's evidence, not a rule)",
+      qc_checks.get("actions") == "2/2" and F.stage_actions({"stages": [{"text": "她转身，弯腰把托盘推到我面前：“拿起来”"}]}) == "3",
+      str(qc_checks))
+
+
 def body_check(text):
     d = json.loads(json.dumps(film))
     d["scenes"][0]["shots"][2]["stages"][0]["text"] = text + d["scenes"][0]["shots"][2]["stages"][0]["text"]
