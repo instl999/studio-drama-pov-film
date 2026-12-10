@@ -230,6 +230,7 @@ DUCK_BED_DB = -10.0                             # and further down under every s
 LIFT_DB = 4.0                                   # and up under an item marked "lift" (a payoff)
 BED_FADE = 1.0                                  # crossfade between stretches, fade at the ends (s)
 SPEECH_OVER_BED_DB = 10.0                       # a line is stepped on when the bed is less than this under it
+DEEPER_MAX_DB = 6.0                             # a line the first bed leaves short is ducked deeper, by up to this much
 LOUDNESS_TOLERANCE = 1.0                        # LU
 STRIP_H = 124                                   # full layout: height of the black strip behind a subtitle line
 STRIP_BRIDGE = 0.25                             # the strip stays up across gaps between lines up to this long (s)
@@ -1168,7 +1169,7 @@ def window_terms(windows, depth, fade):
     return terms
 
 
-def bed_shape(episode, events):
+def bed_shape(episode, events, deeper=()):
     """The bed's gain over time, as a volume expression in t: ducked DUCK_BED_DB under every subtitle line and lifted
     LIFT_DB under "lift" items (the payoffs). A line inside a lifted item is ducked LIFT_DB further, so every line nets
     the same DUCK_BED_DB under the unlifted bed: the lift is for the picture, never for a line (film C, 2026-12-09:
@@ -1180,10 +1181,22 @@ def bed_shape(episode, events):
     duck = window_terms([w for w in windows if not lifted(*w)], 1 - 10 ** (DUCK_BED_DB / 20.0), 0.12) + \
         window_terms([w for w in windows if lifted(*w)], 1 - 10 ** ((DUCK_BED_DB - LIFT_DB) / 20.0), 0.12)
     lift = ["(1+%s*clip((t-%s)/0.8,0,1)*clip((%s-t)/0.8,0,1))" % (num(10 ** (LIFT_DB / 20.0) - 1), num(a), num(b)) for a, b in lift_windows]
-    return "*".join(duck + lift) or "1"
+    more = [term for a, b, db in deeper for term in window_terms([(a, b)], 1 - 10 ** (-db / 20.0), 0.12)]
+    return "*".join(duck + lift + more) or "1"
 
 
-def build_bed(ffmpeg, episode, events, bed_path, verbose):
+def short_lines(ffmpeg, events, dial_path, bed_path, bed_gain):
+    """-> [(start s, end s, dB)] for every line the bed sits less than SPEECH_OVER_BED_DB + 1 under, with how much
+    deeper to duck it there (the shortfall plus 1 dB, at most DEEPER_MAX_DB). A fixed duck cannot know that a line is
+    said softly or that the music swells under it: film D's quiet 「钥匙你拿着。」 sat 7.3 dB over a rising bed."""
+    lines = [(e[3] / float(FPS), e[4] / float(FPS)) for e in events if e[0] == "bar"]
+    dial = levels_db(ffmpeg, dial_path, lines)
+    bed = levels_db(ffmpeg, bed_path, lines, bed_gain)
+    return [(max(0.0, a - 0.15), b + 0.25, min(DEEPER_MAX_DB, SPEECH_OVER_BED_DB + 1.0 - (d - m)))
+            for d, m, (a, b) in zip(dial, bed, lines) if d - m < SPEECH_OVER_BED_DB + 1.0]
+
+
+def build_bed(ffmpeg, episode, events, bed_path, verbose, deeper=()):
     """Render the music bed alone (PCM), exactly as long as the film: each stretch's track brought to BED_REF_LUFS,
     looped if short, crossfaded into the next, ducked under speech and lifted under "lift" items."""
     total = episode["frames"] * SPF
@@ -1204,7 +1217,7 @@ def build_bed(ffmpeg, episode, events, bed_path, verbose):
                         ",adelay=delays=%dS:all=1" % start if start else "", k))
         labels.append("[b%d]" % k)
         tracks.append({"file": os.path.basename(bed["file"]), "from_s": round(start / float(SR), 2), "loudness": round(loud, 1)})
-    shape = bed_shape(episode, events)
+    shape = bed_shape(episode, events, deeper)
     mix = ("%samix=inputs=%d:duration=longest:dropout_transition=0:normalize=0," % ("".join(labels), len(labels))
            if len(labels) > 1 else labels[0])
     graph.append("%sapad=whole_len=%d,atrim=end_sample=%d,asetpts=N/SR/TB,volume='%s':eval=frame[bed]" % (mix, total, total, shape))
@@ -1366,6 +1379,11 @@ def main(argv=None):
                     tracks = build_bed(ffmpeg, episode, events, bed_path, args.verbose)
                     dial_i = measure_loudness(ffmpeg, mix)[0]
                     bed_gain = (dial_i - BED_UNDER_DB) - measure_loudness(ffmpeg, bed_path)[0]
+                    deeper = short_lines(ffmpeg, events, mix, bed_path, bed_gain)
+                    if deeper:                          # once more, the same gain, deeper under the lines it left short
+                        tracks = build_bed(ffmpeg, episode, events, bed_path, args.verbose, deeper)
+                        print("Bed: %d line(s) ducked deeper (%s dB) where the music sat too close under them"
+                              % (len(deeper), ", ".join("%.1f" % db for _, _, db in deeper)))
                     with_bed = os.path.join(workdir, "withbed.mov")
                     mix_bed(ffmpeg, mix, bed_path, bed_gain, with_bed, episode["frames"] * SPF)
                     finals["film"] = finish_loudness(ffmpeg, episode, with_bed, part, args.verbose, "Loudness (with music)")

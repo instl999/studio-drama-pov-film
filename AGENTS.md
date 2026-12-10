@@ -233,7 +233,7 @@ python3 series/tools/film.py images $P          # lists what is missing and the 
 python3 series/tools/film.py images $P --run
 ```
 
-The first time anything is made on Jimeng for a film, `film.py` gives the film's folder its own Jimeng canvas (`jimeng-novel init`, free; it writes `.jimeng/config.json`). Open every image and look at it. A person: one person, consistent across the views on the sheet, the garment as written, no text. A place: seen from where the protagonist stands, upright, the furniture where the block says, no people unless written, no readable text. If one is wrong, fix its description in `film.json`, delete the image file, run `check` (it rewrites `cast/<name>.md` from the new description) and `images --run` again. Two retries at most, then tell the owner.
+The first time anything is made on Jimeng for a film, `film.py` gives the film's folder its own Jimeng canvas (`jimeng-novel init`, free; it writes `.jimeng/config.json`). Open every image and look at it. A person: one person, consistent across the views on the sheet, the garment as written, no text. A place: seen from where the protagonist stands, upright, the furniture where the block says, no people unless written, no readable text, and nothing that only happens later in the film: every take in that place copies the image, so film D's handprints on the bus's frost showed before my hand wiped the glass. If one is wrong, fix its description in `film.json`, delete the image file, run `check` (it rewrites `cast/<name>.md` from the new description) and `images --run` again. Two retries at most, then tell the owner.
 
 ### Step 7. Optional: a free preview
 
@@ -279,6 +279,7 @@ python3 series/tools/film.py draft $P --only S05 --run
 | The camera is on the wrong side (behind the counter) | the camera | Say in `setup` what lies beyond his hands and which way he faces |
 | The model drew subtitles or music | the tail | Make sure the shot was built by `film.py` (it adds the no-music and no-subtitle sentences); re-run |
 | `qc` says `mark=fail`, or `upscale` says a file came back with Jimeng's watermark (「AI生成」 top left, 「即梦AI」 bottom right) | the account | The account is not a member (a lapse): the service sends free-tier files marked, with no error. Tell the owner; do not log in or renew for them. Once it is a member again, fetch the same result again rather than making it again: for an upscale, run `upscale --run` (it looks the result up and is not charged twice); for a take, look it up as rule 4 says (`jimeng-novel node result --key <key>`). `compose --final` refuses a marked file |
+| A corner of a near-white shot (daylight snow, an overcast sky) shows a faint logo `qc` passed | the check's limit | `qc` finds the mark on dark and mid-tone corners (night snow included) but can miss it where the corner is near white (about 240 of 255): look at those corners by eye |
 | `qc` says `tail=fail`: the clip fades to black at its end | the tail | Fail it and re-run. The series never ends a shot on black, and a film has no black end card unless the owner asks (`end_card`) |
 | H3: a line comes out flat, or a voice changes between shots | the voice | Check the speaker's `voice_en` (and `lead_voice_en`) is specific; write the delivery beside the line: the action before it, pitch, volume, pace, where it breaks, the look after |
 | H3: people move in jerks or do several things at once | the stage | One action per clause with its own second or two; say who is still meanwhile; cut any gesture the shot does not need |
@@ -297,6 +298,7 @@ python3 series/tools/film.py draft $P --only S05 --run
 | The protagonist's voice pitch stands out in `qc` | the voice | Listen. If it is a shouted line, it may be right. Otherwise re-run that shot |
 | H3: a seated person stands up | the stage | Say they stay seated where they enter and again at their big beat |
 | H3: the protagonist's thighs at the bottom of the frame | the camera | Keep the view level; say what fills the bottom edge ("the front edge of the desk, with the keyboard and his two hands on it"); never "the view lowers with" someone |
+| My hands look bloody (red patches, raw knuckles) | `hands` in film.json | Rewrite the hands without red or cracked skin (FILM.md, `hands`) and re-take only the shots where it reads as a wound; mild redness is no re-take |
 | The generator refuses the shot | the staging | Restage the beat more plainly; tell the owner what you changed |
 
 A shot gets three tries. After that, stop spending on it and describe the problem to the owner.
@@ -307,7 +309,7 @@ A shot gets three tries. After that, stop spending on it and describe the proble
 python3 series/tools/film.py compose $P          # writes $P/out/E01.draft.mp4
 ```
 
-Check the result yourself first: its length, a frame every few seconds, that the premise is gone after 7 seconds (3 in 16:9) and each date line shows. In 16:9 compose also prints the measured sound (`Sound: …`): the loudness against −16 LUFS, the bed, and any line the bed steps on; `check` fails while one is. Go through the cut checklist in `FORMAT.md` section 9. Then send the owner the file and say:
+Check the result yourself first: its length, a frame every few seconds, that the premise is gone after 7 seconds (3 in 16:9) and each date line shows. In 16:9 compose also prints the measured sound (`Sound: …`): the loudness against −16 LUFS, the bed, and any line the bed steps on; `check` fails while one is. A soft line over a swelling bed is handled for you: compose measures every line once, ducks the bed deeper (up to 6 dB more) under any line it sits less than 11 dB under, and prints `Bed: N line(s) ducked deeper` (film D's 「钥匙你拿着。」 went from 7.3 to 11 dB). Go through the cut checklist in `FORMAT.md` section 9. Then send the owner the file and say:
 
 > The cut is ready: M min S s, N shots, X credits spent of the cap Y. N shots needed a second take. Still not right: [each known flaw, with the shot]. Say what to change, or say it is good and I will finish it and make the covers.
 
@@ -331,7 +333,7 @@ Look at the takes, put the better one in `"cover": {"art": {"3x4": "cover/<file>
 
 ### Step 11. Report
 
-Tell the owner: where the files are, what was spent (`film.py status $P`), what is still imperfect, and anything you did not test.
+Tell the owner: where the files are, what was spent (`film.py status $P`: the film's own ledger; the account's balance also moves with any other work on the same account, so never quote the difference in balance as the film's cost), what is still imperfect, and anything you did not test.
 
 ### Judging a cut against a reference
 
@@ -372,7 +374,7 @@ The shot sheet and transcript are in the form the reference study used (`series/
 | Cover art at 2K | 6 credits a take, usually 24 for the pair |
 | Speech recognition for checking lines | free |
 
-The example film (152 seconds, 15 shots) is about 3,950 credits at 720p with 30% re-takes, the rate of its day; new films are priced at 55%, what films A to C of the 2026-12 study needed. Prices change: `film.py budget` is the number to quote, and `jimeng-novel credit estimate` is the service's own.
+Film D (2026-12-10, 64 s, 10 shots, written by a fresh agent from these docs alone) passed every shot on its first take: 28 for images and 1,400 for takes against `budget`'s 2,268, so the 55% re-take allowance is a ceiling, not a forecast. The example film (152 seconds, 15 shots) is about 3,950 credits at 720p with 30% re-takes, the rate of its day; new films are priced at 55%, what films A to C of the 2026-12 study needed. Prices change: `film.py budget` is the number to quote, and `jimeng-novel credit estimate` is the service's own.
 
 ## 7. The second engine: MiniMax H3 on a rented GPU
 

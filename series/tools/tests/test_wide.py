@@ -586,6 +586,19 @@ gains = [bed_gain_db(shape, x) for x in (2.5, 7.5, 6.2)] if shape else []
 check("a line in a payoff shot nets the full 10 dB duck: the lift never reaches a line (film C's 「主管，」 at 6.9 dB)",
       len(gains) == 3 and abs(gains[0] - ce.DUCK_BED_DB) < 0.1 and abs(gains[1] - ce.DUCK_BED_DB) < 0.1, str(gains))
 check("  the payoff shot's bed is still lifted where nobody speaks", len(gains) == 3 and abs(gains[2] - ce.LIFT_DB) < 0.1, str(gains))
+# a soft line over a swelling bed: the fixed duck leaves it short, so the bed is ducked deeper there (film D's 「钥匙你拿着。」, 7.3 dB)
+soft_dial, soft_bed = os.path.join(work, "soft_dial.wav"), os.path.join(work, "soft_bed.wav")
+for path, vol in ((soft_dial, -20), (soft_bed, -27)):
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=4", "-af", "volume=%ddB" % vol, path], check=True)
+soft_ev = [("bar", None, None, int(1.0 * FR), int(2.0 * FR), "钥匙你拿着。")]
+short = getattr(ce, "short_lines", lambda *a: [])(FFMPEG, soft_ev, soft_dial, soft_bed, 0.0)
+check("a line the bed sits 7 dB under is found short and ducked 4 dB deeper (to 11 dB)",
+      len(short) == 1 and abs(short[0][2] - 4.0) < 0.3, str(short))
+try:
+    deep = bed_gain_db(ce.bed_shape(shape_ep, shape_ev[:1], [(1.85, 3.25, 4.0)]), 2.5)
+except TypeError:
+    deep = None
+check("  and the bed's shape takes that extra duck under the line", deep is not None and abs(deep - (ce.DUCK_BED_DB - 4.0)) < 0.1, str(deep))
 ce.BED_UNDER_DB, ce.DUCK_BED_DB = -6.0, 0.0                       # a bed louder than the voices, never ducked
 loud_cut = os.path.join(work, "loud.mp4")
 devnull = open(os.devnull, "w")
