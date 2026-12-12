@@ -311,6 +311,34 @@ save(os.path.join(proj, "film.json"), film)
 own_palm = {"stages": [{"seconds": 3, "text": "{{车钥匙}}躺在他粗糙的掌心里，红毛线绳搭在他的手腕上，他用拇指把钥匙推过来"}]}
 check("a key in his own palm, its string on his own wrist, is not a hand touching a person (film D's S07)",
       not F.unowned_grips(own_palm, ["老耿"]), str(F.unowned_grips(own_palm, ["老耿"])))
+# where people stand, carried across cuts: the scene's "blocking" and a shot's "state_after" (film C's supervisor S07/S08,
+# film D's 老耿 已经挤到 the railing S02/S03)
+import copy  # noqa: E402
+d = copy.deepcopy(film)
+scene = d["scenes"][0]
+scene["blocking"] = {"村长": {"spot": "站在院门左边的石磨旁，离镜头约一米", "at": "石磨", "side": "左"}}
+scene["shots"][1]["setup"] = ["人物的起始状态：{{村长}}站在右边的石磨旁，离镜头约一米。"]
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("a shot that opens someone on the other side of the frame, with no move shown, fails check",
+      rc != 0 and "S02: {{村长}} opens on the 右 of the frame" in out, out[-600:])
+scene["shots"][1]["setup"] = ["人物的起始状态：{{村长}}已经走到了院子左边的井台边。"]
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("  and one that has them already moved off screen (已经走到了), away from their spot, fails too",
+      rc != 0 and "S02: {{村长}} opens away from 石磨" in out and "S02: {{村长}} has already moved" in out, out[-600:])
+scene["shots"][0]["state_after"] = {"村长": {"spot": "站在院子左边的井台边，离镜头约两米", "at": "井台"}}
+scene["shots"][0]["stages"][-1]["text"] += "{{村长}}转身走到院子左边的井台边站定。"
+save(os.path.join(proj, "film.json"), d)
+rc, out = run("check", proj)
+check("  a move shown in the shot before and recorded in its state_after passes", "{{村长}} opens" not in out and "{{村长}} has" not in out, out[-600:])
+fb = F.Film(proj)
+sc0 = fb.d["scenes"][0]
+p1, p2 = fb.prompt(sc0, sc0["shots"][0], 0), fb.prompt(sc0, sc0["shots"][1], 1)
+check("  and the builder writes the blocking and the state after into the shots' text, so nobody retypes them",
+      "人物站位（这一段开始时" in p1 and "石磨旁" in p1 and "画面左侧" in p1 and "这一段结束时的人物站位：{{村长}}站在院子左边的井台边" in p1
+      and "{{村长}}站在院子左边的井台边，离镜头约两米，在画面左侧" in p2, p1[-500:] + "\n---\n" + p2[-300:])
+save(os.path.join(proj, "film.json"), film)
 check("  and his hand on my cuff still is", bool(F.unowned_grips({"stages": [{"seconds": 3, "text": "{{老耿}}的左手一把攥住主人公的袖口"}]}, ["老耿"])))
 doc = open(os.path.join(TOOLS, "..", "FORMAT.md"), encoding="utf-8").read()
 words = lambda pattern: [w for w in pattern.split("|") if re.fullmatch(r"[\u4e00-\u9fff]+", w)]

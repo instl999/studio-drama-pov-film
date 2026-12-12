@@ -298,6 +298,21 @@ class Film:
                 out.append("%s: \"into\" is one of %s, in a 16:9 film" % (where, ", ".join(INTO)))
             if sc.get("place") not in d["places"]:
                 out.append("%s: place %r is not in places" % (where, sc.get("place")))
+            for owner, table, full in [(where + " blocking", sc.get("blocking"), True)] + \
+                    [("%s state_after" % sh.get("id"), sh.get("state_after"), False) for sh in sc.get("shots", [])]:
+                if table is None:
+                    continue
+                if not isinstance(table, dict):
+                    out.append("%s: {\"<person>\": {\"spot\": …, \"at\": …, \"side\": \"左|中|右\"}}" % owner)
+                    continue
+                for who, entry in table.items():
+                    if who not in d.get("people", {}):
+                        out.append("%s: %r is not in people" % (owner, who))
+                    elif not isinstance(entry, dict) or set(entry) - {"spot", "at", "side"} or (full and not {"spot", "at", "side"} <= set(entry)) \
+                            or not entry or ("side" in entry and entry["side"] not in SIDES):
+                        out.append("%s.%s: \"spot\" (where they stand, by the place's fixtures, from where I stand), \"at\" (the "
+                                   "fixture words the shot's opening uses for it) and \"side\" (左, 中 or 右: the side of the frame "
+                                   "they keep while I face the scene's view)%s" % (owner, who, "" if full else "; any of them"))
             if not sc.get("shots"):
                 out.append("%s: no shots yet" % where)
             for sh in sc.get("shots", []):
@@ -489,7 +504,7 @@ class Film:
             lines.append(pov + sh.get("hands_note", ""))
             if self.wide:
                 lines.append(gate.POV_LOCK)
-        lines += [""] + sh.get("setup", []) + [""]
+        lines += [""] + sh.get("setup", []) + blocking_lines(sc, sh) + [""]
         track = re.sub(r"^\s*情绪轨迹\s*[：:]\s*", "", sh["track"]).strip()     # the label is added here; a track that repeats it is not doubled
         lines.append("情绪轨迹：%s%s生成一个由以下%d个分镜组成的视频。" % (track, "" if re.search(r"[。！？…]$", track) else "。", len(sh["stages"])))
         for i, stage in enumerate(sh["stages"], 1):
@@ -771,6 +786,77 @@ def hands_touching(clause):
         return 0
     theirs = 2 if re.search(r"双手|两只手", rest) else min(2, len(set(re.findall(r"右手|左手", rest))))
     return mine + theirs if theirs else 0
+
+
+SIDES = ("左", "中", "右")
+SIDE_WORDS = {"左": re.compile(r"(?<![他她的])左(?:前方|后方|手边|边|侧|面|首)|画面(?:中间)?偏?左"),
+              "右": re.compile(r"(?<![他她的])右(?:前方|后方|手边|边|侧|面|首)|画面(?:中间)?偏?右")}
+OFF_SCREEN_MOVE = re.compile(r"已经[^，。；]{0,12}?(?:挤|走|退|挪|移|站|坐|跑|绕|蹲|靠)[^，。；]{0,4}?(?:到|开|进|过|回)|(?:挤|走|退|挪|绕|跑)到了")
+
+
+def scene_view(sc):
+    """The view a scene's blocking sides are seen from: its "view", else its first shot's."""
+    return sc.get("view") or next((sh.get("view") for sh in sc.get("shots", []) if sh.get("view")), None)
+
+
+def blocking_states(sc):
+    """-> {shot id: {person: entry}}: where everyone stands as each shot opens, the scene's "blocking" updated by every
+    earlier shot's "state_after". An entry a shot's state_after changed carries "by": that shot's id."""
+    now, out = {who: dict(e) for who, e in (sc.get("blocking") or {}).items()}, {}
+    for sh in sc.get("shots", []):
+        out[sh.get("id")] = {who: dict(e) for who, e in now.items()}
+        for who, e in (sh.get("state_after") or {}).items():
+            now[who] = dict(now.get(who, {}), **e, by=sh.get("id"))
+    return out
+
+
+def blocking_lines(sc, sh):
+    """-> the lines the builder writes into a shot: where its people stand as it opens and, with "state_after", as it
+    ends. The side is written only while the shot faces the scene's view; turned away, left and right swap."""
+    state = blocking_states(sc).get(sh.get("id"), {})
+    facing = (sh.get("view") or scene_view(sc)) == scene_view(sc)
+    side = {"左": "画面左侧", "中": "画面中间", "右": "画面右侧"}
+
+    def where(who, e):
+        return "{{%s}}%s%s" % (who, e.get("spot", ""), "，在%s" % side[e["side"]] if facing and e.get("side") else "")
+    out, here = [], [who for who in sh.get("people", {}) if who in state]
+    if here:
+        out.append("人物站位（这一段开始时；分镜里没有写到的移动，就一直站在这里不动）：%s。" % "；".join(where(w, state[w]) for w in here))
+    after = [(who, dict(state.get(who, {}), **e)) for who, e in (sh.get("state_after") or {}).items()]
+    if after:
+        out.append("这一段结束时的人物站位：%s。" % "；".join(where(w, e) for w, e in after))
+    return out
+
+
+def position_jumps(sc, sh):
+    """-> [(person, why)]: the shot's opening (人物的起始状态) puts someone on the other side of the frame, away from
+    their spot, or says they already moved off screen, when no earlier shot's stage showed the move ("state_after").
+    Film C's supervisor turned from her back to her side across S07/S08; film D's 老耿 was 已经挤到 the railing."""
+    if not sc.get("blocking"):
+        return []
+    state = blocking_states(sc).get(sh.get("id"), {})
+    shots = sc.get("shots", [])
+    k = next(i for i, x in enumerate(shots) if x is sh)
+    before = shots[k - 1].get("id") if k else None
+    facing = (sh.get("view") or scene_view(sc)) == scene_view(sc)
+    opening = "".join(x for x in sh.get("setup", []) if x.startswith("人物的起始状态")) or "".join(sh.get("setup", [])[:1])
+    out = []
+    for who in sh.get("people", {}):
+        e = state.get(who)
+        said = "。".join(c for c in re.split(r"[。；]", opening) if "{{%s}}" % who in c)
+        if not e or not said:
+            continue
+        sides = [s for s, pat in SIDE_WORDS.items() if pat.search(said)]
+        if facing and e.get("side") in SIDE_WORDS and len(sides) == 1 and sides[0] != e["side"]:
+            out.append((who, "opens on the %s of the frame, but stands on the %s (%s)" % (sides[0], e["side"], e.get("by") or "blocking")))
+        if e.get("at") and e["at"] not in said:
+            out.append((who, "opens away from %s, where %s left them" % (e["at"], e.get("by") or "the blocking")))
+        if OFF_SCREEN_MOVE.search(said) and e.get("by") != before:
+            out.append((who, "has already moved when the shot opens (%s)" % OFF_SCREEN_MOVE.search(said).group(0)))
+    for who in sh.get("state_after") or {}:
+        if not any("{{%s}}" % who in st.get("text", "") for st in sh.get("stages", [])):
+            out.append((who, "\"state_after\" moves them, but no stage of this shot shows them"))
+    return out
 
 
 def unowned_grips(sh, names=()):
@@ -1205,6 +1291,10 @@ def study_checks(film):
                 for where, clause, why in ([] if made else unowned_grips(sh, list(sh.get("people", {})))):
                     print("%s %s: a hand touches a person here (%s); %s, or don't stage the touch: a hand whose owner and "
                           "arm the frame doesn't show comes out as a third hand" % (sid, where, clause[:40], why))
+                    rc = 1
+                for who, why in ([] if made else position_jumps(sc, sh)):
+                    print("%s: {{%s}} %s; open the shot where the scene's \"blocking\" has them, or show the move in a stage of "
+                          "the shot before and record where it leaves them in that shot's \"state_after\"" % (sid, who, why))
                     rc = 1
                 for d, words in ([] if made else near_faces(sh)):
                     print("%s: a face %.1f m from the lens (%s); keep a face about 1 m away or further: closer than that it "

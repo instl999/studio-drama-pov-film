@@ -96,6 +96,15 @@ A hero object that must look the same in several shots (a ruler handed down, a r
 
 In a 16:9 film a scene may also say `"into"`: how it comes in, `"cut"`, `"dissolve"` (0.5 s) or `"match"` (a hard cut on a matching object or gesture, written into both shots). Without it a scene whose date changes dissolves in and one whose date stays cuts in. `"interaction_none": "<why>"` excuses a scene from the rule that it has a physical interaction with a person. `intake` also leaves `script` (the scene's full text) and `lines` (the spoken lines it found, a `?` after a speaker it had to guess) as working notes; the runner does not use them once shots exist.
 
+**Where people stand.** A scene with people who stay across several shots gives `"blocking"`, one entry per person:
+
+```json
+"blocking": {"孩子妈": {"spot": "站在驾驶座右手边、发动机罩和铁管栏杆之间的过道口，离镜头约一米", "at": "过道口", "side": "右"},
+             "老耿": {"spot": "坐在第二排靠过道的位子上，离镜头约两米", "at": "第二排", "side": "右"}}
+```
+
+`spot` is where they are, by the place's fixtures, from where I stand; `at` is the fixture words a shot's opening uses for that spot; `side` (`左`, `中` or `右`) is the side of the frame they keep while I face the scene's view (the scene's `"view"`, else its first shot's; in a shot facing another view the side is not written, since turning swaps left and right). A shot whose stages move someone says where the move leaves them in `"state_after"`, with any of the same three keys (`{"老耿": {"spot": "站在驾驶座后面的铁管栏杆旁，离镜头约一米", "at": "铁管栏杆"}}`); the next shots start from there. The builder writes both into every shot's text (`人物站位（这一段开始时……）` and `这一段结束时的人物站位`), so they are never retyped. `check` fails a shot not yet made whose `人物的起始状态` puts someone on the other side of the frame, leaves out their `at`, or says they already moved (已经……挤到) when the shot before showed no move, and a `state_after` for someone no stage of that shot shows. Learned on films A to D (2026-12-11): film D's S03 opened with 老耿 已经挤到 the railing and 孩子妈 stepped back, moves no stage showed; film C's S03 take ended with the supervisor on the wrong side of the vice-president, and a blind judge saw her jump at S07/S08. It does not hold a person who drifts inside one take, a generation fault, nor which way they face.
+
 ## shots
 
 ```json
