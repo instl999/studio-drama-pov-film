@@ -193,6 +193,7 @@ class Film:
         self.episode = self.d.get("episode", "E01")
         self.state_path = os.path.join(self.project, ".film", "state.json")
         self.state = {"shots": {}, "images": {}, "spent": 0}
+        self.position_found = {}                         # shot id -> measured position findings, for qc's notes
         if os.path.isfile(self.state_path):
             with open(self.state_path, encoding="utf-8") as handle:
                 self.state.update(json.load(handle))
@@ -857,6 +858,39 @@ def position_jumps(sc, sh):
         if not any("{{%s}}" % who in st.get("text", "") for st in sh.get("stages", [])):
             out.append((who, "\"state_after\" moves them, but no stage of this shot shows them"))
     return out
+
+
+def position_gate(film, sc, sh, clip, seconds):
+    """Where the take's people are, measured (positions.py): "pass", "fail(<findings>)", or "unmeasured(…)" on a machine
+    without macOS Vision. The findings, with times and frames, go to film.position_found for the review notes."""
+    import positions
+    names = list(sh.get("people", {}))
+    if not names:
+        film.position_found[sh["id"]] = []
+        return "pass"
+    text = positions.measure(clip, seconds)
+    if text is None:
+        return "unmeasured(no macOS Vision on this machine: look at where the people stand yourself)"
+    shots = sc.get("shots", [])
+    n = next(i for i, x in enumerate(shots) if x is sh)
+    prev = prev_rows = None
+    src = chain_source(sc, n)
+    if sh.get("chain", not is_insert(sh)) and src:
+        before = next(x for x in shots if x.get("id") == src)
+        common = [who for who in names if who in before.get("people", {})]
+        prev_clip = clip_of(film, before)
+        if common and os.path.isfile(prev_clip):
+            prev, prev_rows = before, positions.parse(positions.measure(prev_clip, seconds_of(prev_clip), tail_only=True), len(common))
+    sides = None
+    if (sh.get("view") or scene_view(sc)) == scene_view(sc):
+        state = blocking_states(sc).get(sh["id"], {})
+        sides = {who: state[who]["side"] for who in names if state.get(who, {}).get("side")} or None
+    rate = subprocess.run([FFPROBE, "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=r_frame_rate", "-of", "csv=p=0", clip],
+                          capture_output=True, text=True).stdout.strip().split("/")
+    fps = float(rate[0]) / float(rate[1]) if len(rate) == 2 and float(rate[1] or 0) else 24.0
+    found = positions.findings(sh, positions.parse(text, len(names)), prev, prev_rows, sides, fps)
+    film.position_found[sh["id"]] = found
+    return "pass" if not found else "fail(%s)" % "; ".join("%s at %.2f s: %s" % (kind, t, what) for kind, t, _, what in found)
 
 
 def unowned_grips(sh, names=()):
@@ -1909,7 +1943,12 @@ def cmd_draft(film, only, run, keep=False):
         film.save_state()
         if ok:
             last_frame(film, sid)
-            qc_shot(film, sc, sh)
+            checks = qc_shot(film, sc, sh)
+            if str(checks.get("position", "")).startswith("fail"):     # measured before anyone looks: a re-take, by the usual rule
+                st["status"] = "failed"
+                print("  %s: the people are not where they should be (%s); marked failed, see .film/qc/%s.md" % (sid, checks["position"][5:-1], sid))
+            elif str(checks.get("position", "")).startswith("unmeasured"):
+                print("  %s: positions not measured: this machine has no macOS Vision; look at where the people stand" % sid)
             film.save_state()
     return 0
 
@@ -2179,6 +2218,7 @@ def qc_shot(film, sc, sh):
     fade = black_tail(clip, dur)
     checks["tail"] = "pass" if fade is None else "fail(fades to black from %.1fs)" % fade
     marks = corner_logo(clip)
+    checks["position"] = position_gate(film, sc, sh, clip, dur)
     checks["mark"] = "pass" if not marks else "fail(Jimeng's watermark: %s; fetch it again once the account is a member)" % ", ".join(marks)
     name = sh.get("take", sid)
     srt = film.path("post", "srt", name + ".srt")
@@ -2228,10 +2268,14 @@ def qc_shot(film, sc, sh):
                         "-filter_complex", "".join("[%d:v]trim=end_frame=1[f%d];" % (i, i) for i in range(3))
                         + "[f0][f1][f2]vstack=inputs=3", "-frames:v", "1", "-q:v", "2", os.path.join(qc_dir, sid + ".full.jpg")])
     always = look_items(film, sc, sh, carriers)
+    found = film.position_found.pop(sid, None)
+    where = ("\n站位（量出来的，film.py qc）：\n%s\n" % ("\n".join("- %.2f s（第 %d 帧）%s %s" % (t, frame, kind, what) for kind, t, frame, what in found)
+                                                    or "- 没有问题") if found is not None else
+             "\n站位（量出来的）：没有量，这台机器没有 macOS Vision；自己看人站在哪\n")
     with open(os.path.join(qc_dir, sid + ".md"), "w", encoding="utf-8") as handle:
-        handle.write("# %s 看图清单\n\n图：%s.png（一秒一格）\n\n必须有：\n%s\n\n不能有：\n%s\n\n每条都要看：\n%s\n"
+        handle.write("# %s 看图清单\n\n图：%s.png（一秒一格）\n\n必须有：\n%s\n\n不能有：\n%s\n\n每条都要看：\n%s\n%s"
                      % (sid, sid, "\n".join("- " + x for x in sh.get("must", [])) or "- （没写）",
-                        "\n".join("- " + x for x in sh.get("must_not", [])) or "- （没写）", "\n".join("- " + x for x in always)))
+                        "\n".join("- " + x for x in sh.get("must_not", [])) or "- （没写）", "\n".join("- " + x for x in always), where))
     return checks
 
 

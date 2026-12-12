@@ -250,6 +250,62 @@ marked.stamp(F.FFMPEG, qc_clip + ".clean", qc_clip)
 qc_marked = F.qc_shot(qc_film, qc_sc, qc_sh)
 check("qc fails a take carrying Jimeng's watermark (film C's S08 upscale, fetched in a lapse)",
       str(qc_marked.get("mark", "")).startswith("fail") and "即梦AI" in qc_marked["mark"], str(qc_marked))
+shutil.copyfile(qc_clip + ".clean", qc_clip)
+
+# where the people are, measured: a stand-in for the Vision helper answers with made-up bodies (x, nearness): at the tail of S02
+# the 村长 stands at the left, in S03 he is suddenly at the right; then the same with Vision missing
+import positions as Pos  # noqa: E402
+prev_clip = F.clip_of(qc_film, next(sh for sc, sh, _ in qc_film.shots() if sh["id"] == "S02"))
+had_prev = os.path.isfile(prev_clip)
+if not had_prev:
+    shutil.copyfile(qc_clip, prev_clip)
+fake_helper = os.path.join(stand_in, "positions")
+with open(fake_helper, "w") as handle:
+    handle.write("#!/usr/bin/env python3\nimport sys\nx = 0.25 if 'S02' in sys.argv[1] else 0.75\n"
+                 "for t in sys.argv[2:]:\n    print('%s\\t0.5000,%.4f,0.5000,12,4,0.1000\\t' % (t, x))\n")
+os.chmod(fake_helper, 0o755)
+real_helper = Pos.helper
+Pos.helper = lambda: fake_helper
+qc_moved = F.qc_shot(qc_film, qc_sc, qc_sh)
+notes = open(os.path.join(qc_film.path(".film", "qc"), "S03.md"), encoding="utf-8").read()
+check("qc measures where the people are: someone jumping across the cut from the shot before fails the take",
+      str(qc_moved.get("position", "")).startswith("fail(cut at") and "S02's tail" in qc_moved["position"], str(qc_moved.get("position")))
+check("  and the finding goes into the review notes with its time and frame", "站位（量出来的" in notes and "帧" in notes and "cut" in notes, notes[-300:])
+Pos.helper = lambda: None
+qc_blind = F.qc_shot(qc_film, qc_sc, qc_sh)
+notes = open(os.path.join(qc_film.path(".film", "qc"), "S03.md"), encoding="utf-8").read()
+check("  on a machine without macOS Vision it says so, and does not pass", str(qc_blind.get("position", "")).startswith("unmeasured")
+      and "没有 macOS Vision" in notes, str(qc_blind.get("position")))
+Pos.helper = real_helper
+if not had_prev:
+    os.remove(prev_clip)
+
+
+def rows_of(*samples):                                  # [(t, [(x, nearness), ...])] -> the helper's text
+    return "\n".join("%.3f\t%s\t" % (t, ";".join("0.5000,%.4f,0.5000,12,4,%.4f" % b for b in bodies)) for t, bodies in samples)
+
+
+two = {"id": "S09", "people": {"甲": "默认", "乙": "默认"}, "camera": "平视，不动", "setup": [], "stages": [{"seconds": 4, "text": "{{甲}}说话。"}]}
+apart = [(k * 0.25, [(0.3, 0.1), (0.4 + (0.3 if k >= 8 else 0.0), 0.1)]) for k in range(16)]
+kinds = [f[0] for f in Pos.findings(two, Pos.parse(rows_of(*apart), 2))]
+check("(c) the gap between two people opening inside a take with no stage moving them is a drift", kinds == ["drift"], str(kinds))
+two_moving = dict(two, stages=[{"seconds": 4, "text": "{{乙}}往右边走开一步。"}])
+check("  but not when a stage moves them", not Pos.findings(two_moving, Pos.parse(rows_of(*apart), 2)))
+check("  nor when the whole frame slides (my head turning): the gap holds",
+      not Pos.findings(two, Pos.parse(rows_of(*[(k * 0.25, [(0.1 + k * 0.04, 0.1), (0.3 + k * 0.04, 0.1)]) for k in range(16)]), 2)))
+gone = [(k * 0.25, [(0.3, 0.1), (0.6, 0.1)] if k < 6 else [(0.3, 0.1)]) for k in range(16)]
+check("(d) someone vanishing on a still camera with no stage taking them out is caught",
+      "gone" in [f[0] for f in Pos.findings(two, Pos.parse(rows_of(*gone), 2))])
+one = dict(two, people={"甲": "默认"})
+right = [(k * 0.25, [(0.8, 0.1)]) for k in range(8)]
+both = [(k * 0.25, [(0.65, 0.1), (0.85, 0.1)]) for k in range(8)]
+check("(a) the head against the blocking: 甲, kept on the left, opens on the right",
+      "side" in [f[0] for f in Pos.findings(one, Pos.parse(rows_of(*right), 1), sides={"甲": "左"})]
+      and not Pos.findings(one, Pos.parse(rows_of(*right), 1), sides={"甲": "右"}))
+check("  and of two kept left and centre, both open on the right",
+      "side" in [f[0] for f in Pos.findings(two, Pos.parse(rows_of(*both), 2), sides={"甲": "左", "乙": "中"})])
+check("a body with no head joint (my own arm at the bottom edge) is not a person",
+      Pos.parse("0.000\t0.5000,0.5000,0.8000,12,0,0.2000\t", 1) == [(0.0, [])])
 os.environ["PATH"] = path_before
 os.remove(qc_clip)
 os.remove(qc_clip + ".clean")
